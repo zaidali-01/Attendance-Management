@@ -2,7 +2,7 @@ import { handle, HttpError, isId, readJson } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password";
-import { CREATABLE_ROLES, type Role } from "@/lib/permissions";
+import { CREATABLE_ROLES } from "@/lib/permissions";
 import type { UserAccount } from "@/lib/types";
 
 /** All accounts (staff and student logins). Admin / Manager 1 only. */
@@ -25,7 +25,8 @@ export const POST = handle(async (req: Request) => {
   if (typeof body.password !== "string" || body.password.length < MIN_PASSWORD_LENGTH || body.password.length > MAX_PASSWORD_LENGTH) {
     throw new HttpError(400, `Password must be ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_LENGTH} characters`);
   }
-  const role = body.role as Role;
+  if (body.role === "admin") throw new HttpError(403, "New admin accounts cannot be created");
+  const role = body.role as (typeof CREATABLE_ROLES)[number];
   if (!CREATABLE_ROLES.includes(role)) throw new HttpError(400, "Choose a role");
   let studentId: number | null = null;
   if (role === "student") {

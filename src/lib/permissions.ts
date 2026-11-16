@@ -5,8 +5,8 @@ export type Role = (typeof ROLES)[number];
 
 /** Staff roles. */
 export const STAFF_ROLES = ["admin", "manager1", "manager2"] as const;
-/** Roles that can be chosen when adding a user (student logins are linked to a student). */
-export const CREATABLE_ROLES = ["admin", "manager1", "manager2", "student"] as const;
+/** Roles that can be chosen when adding a user. New admins cannot be created (student logins are linked to a student). */
+export const CREATABLE_ROLES = ["manager1", "manager2", "student"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const ROLE_LABEL: Record<Role, string> = {

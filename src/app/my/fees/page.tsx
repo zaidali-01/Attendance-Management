@@ -10,7 +10,7 @@ import { FitToWidth, SHEET_WIDTH, VoucherSheet } from "@/components/voucher";
 import { api, errorMessage } from "@/lib/client";
 import { monthFee } from "@/lib/fees";
 import { currentMonth, dueDate, MONTHS, money, todayYmd } from "@/lib/format";
-import type { Settings, StudentDetail } from "@/lib/types";
+import { isChallanLive, type Settings, type StudentDetail } from "@/lib/types";
 
 /** A student's own fees for the year, with their challan for any month they still owe. */
 export default function MyFeesPage() {
@@ -107,7 +107,7 @@ export default function MyFeesPage() {
             </div>
           </div>
           <div className="mt-4">
-            <FeeMonths student={student} payments={student.payments} year={year} settings={settings} today={today} now={now} onChallan={setChallanMonth} />
+            <FeeMonths student={student} payments={student.payments} year={year} settings={settings} today={today} now={now} onChallan={setChallanMonth} challanLive={(m) => isChallanLive(settings, year, m, now)} />
           </div>
         </section>
 

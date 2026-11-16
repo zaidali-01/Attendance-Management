@@ -19,6 +19,7 @@ export function FeeMonths({
   onPick,
   onUndo,
   onChallan,
+  challanLive,
 }: {
   student: Pick<Student, "monthly_fee" | "created_at">;
   payments: Payment[];
@@ -29,6 +30,8 @@ export function FeeMonths({
   onPick?: (month: number, payment: Payment | null) => void;
   onUndo?: (payment: Payment) => void;
   onChallan?: (month: number) => void;
+  /** For students: months whose challan is not live yet show "Challan from 1 …" instead of the button. */
+  challanLive?: (month: number) => boolean;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -102,10 +105,13 @@ export function FeeMonths({
                   <Undo2 className="h-3.5 w-3.5" />
                 </button>
               )}
-              {owes && onChallan && (
+              {owes && onChallan && (!challanLive || challanLive(m)) && (
                 <button className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100" title="Fee challan" onClick={() => onChallan(m)}>
                   <ReceiptText className="h-3.5 w-3.5" /> Challan
                 </button>
+              )}
+              {owes && onChallan && challanLive && !challanLive(m) && (
+                <span className="px-1.5 py-1 text-[11px] text-emerald-900/45">Challan from 1 {name.slice(0, 3)}</span>
               )}
             </div>
           </div>

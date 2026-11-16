@@ -173,8 +173,8 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
         <section className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-emerald-900/10 px-5 py-4">
             <h3 className="font-semibold text-emerald-950">This month&apos;s tests</h3>
-            <Link href="/my/progress" className="text-sm font-semibold text-emerald-700 hover:underline">
-              Full report
+            <Link href="/my/progress?view=tests" className="text-sm font-semibold text-emerald-700 hover:underline">
+              All test scores
             </Link>
           </div>
           {tests.length === 0 ? (

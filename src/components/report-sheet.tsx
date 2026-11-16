@@ -203,7 +203,7 @@ export const ReportSheet = forwardRef<HTMLDivElement, { report: MonthlyReport; i
         <div className="print-keep grid gap-3 rounded-lg border border-emerald-900/15 p-3 sm:grid-cols-[1.5fr_1fr]">
           <div>
             <div className="text-[12px] text-emerald-900/60">
-              {formatDate(report.start)} – {formatDate(report.end)}
+              Whole month: {formatDate(report.start)} – {formatDate(report.end)}
             </div>
             <div className="mt-2 grid grid-cols-5 gap-1.5 text-center">
               {(

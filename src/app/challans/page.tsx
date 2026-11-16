@@ -4,6 +4,7 @@ import { ImageDown, Printer, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ChallanRelease } from "@/components/challan-release";
 import { StudentPicker } from "@/components/student-picker";
 import { useToast } from "@/components/toast";
 import { Alert, EmptyState, Loading, MonthPicker, PageHeader, Segmented, Spinner } from "@/components/ui";
@@ -99,6 +100,7 @@ function ChallansView() {
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr] print:block">
         <aside className="no-print space-y-5 self-start lg:sticky lg:top-24">
+          {settings && <ChallanRelease settings={settings} onChange={setSettings} />}
           <div className="card space-y-5 p-5">
             <Segmented
               value={mode}

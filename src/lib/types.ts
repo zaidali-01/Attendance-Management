@@ -107,6 +107,8 @@ export interface Settings {
   /** Students without fee cannot attend classes after this day of the month. */
   noClassAfterDay: number;
   contactNumber: string;
+  /** Next month's challan made available to students before the 1st ("YYYY-MM"), or null. */
+  challanEarlyMonth: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -117,7 +119,19 @@ export const DEFAULT_SETTINGS: Settings = {
   lateFine: 500,
   noClassAfterDay: 6,
   contactNumber: "0336-4447628",
+  challanEarlyMonth: null,
 };
+
+/**
+ * Can students get the challan for this month? Every month goes live on its 1st; the next month can be
+ * made live earlier by the academy (Challans page).
+ */
+export function isChallanLive(settings: Settings, year: number, month: number, now: { year: number; month: number }): boolean {
+  const idx = year * 12 + month;
+  const cur = now.year * 12 + now.month;
+  if (idx <= cur) return true;
+  return idx === cur + 1 && settings.challanEarlyMonth === `${year}-${String(month).padStart(2, "0")}`;
+}
 
 /** The challan fee for a class (9th/10th, 1st/2nd year, or Other). */
 export function challanFeeFor(settings: Settings, className: string): number {
