@@ -210,7 +210,17 @@ function MarkView({ cls, roster, today, initialDay }: { cls: ClassName; roster: 
                 {weekday(day) === 0 && " · Sunday"}
               </p>
             </div>
-            <span className="flex h-6 items-center gap-1.5 text-xs text-emerald-900/50">{saving > 0 ? <><Spinner className="h-3.5 w-3.5" /> Saving…</> : map ? "All changes saved" : ""}</span>
+            <span className="flex h-6 items-center gap-1.5 text-xs text-emerald-900/50">
+              {saving > 0 ? (
+                <>
+                  <Spinner className="h-3.5 w-3.5" /> Saving…
+                </>
+              ) : map ? (
+                "All changes saved"
+              ) : (
+                ""
+              )}
+            </span>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <button className="btn-primary px-3 py-2 text-xs" disabled={!map} onClick={() => all("present")}>
@@ -239,11 +249,14 @@ function MarkView({ cls, roster, today, initialDay }: { cls: ClassName; roster: 
           <Loading />
         ) : (
           <ul className="divide-y divide-emerald-900/5">
-            {roster.map((s) => (
+            {roster.map((s, i) => (
               <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
-                <Link href={`/students/${s.id}?tab=attendance`} className="min-w-0">
-                  <div className="truncate text-sm font-medium text-emerald-950 hover:underline">{s.name}</div>
-                  <div className="text-xs text-emerald-900/50">{s.roll_no ? `Roll ${s.roll_no}` : "No roll #"}</div>
+                <Link href={`/students/${s.id}?tab=attendance`} className="flex min-w-0 items-baseline gap-2">
+                  <span className="w-5 shrink-0 text-right text-xs text-emerald-900/40 tabular-nums">{i + 1}.</span>
+                  <span className="min-w-0">
+                    <div className="truncate text-sm font-medium text-emerald-950 hover:underline">{s.name}</div>
+                    <div className="text-xs text-emerald-900/50">{s.roll_no ? `Roll ${s.roll_no}` : "No roll #"}</div>
+                  </span>
                 </Link>
                 <StatusButtons value={map.get(keyOf(s.id, day)) ?? null} onChange={(status) => save([{ studentId: s.id, status }])} />
               </li>
@@ -299,6 +312,7 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
           <table className="w-full text-sm">
             <thead className="bg-emerald-50/70 text-xs font-semibold tracking-wide text-emerald-900/60 uppercase">
               <tr>
+                <th className="w-10 px-3 py-3 text-left whitespace-nowrap">Sr #</th>
                 <th className="px-4 py-3 text-left">Student</th>
                 {days.map((d) => (
                   <th key={d} className={`px-1 py-3 text-center ${d === today ? "text-emerald-800" : ""}`}>
@@ -315,11 +329,12 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
               </tr>
             </thead>
             <tbody className="divide-y divide-emerald-900/5">
-              {roster.map((s) => {
+              {roster.map((s, i) => {
                 const statuses = days.flatMap((d) => (map.has(keyOf(s.id, d)) ? [map.get(keyOf(s.id, d))!] : []));
                 const t = tally(statuses);
                 return (
                   <tr key={s.id} className="hover:bg-emerald-50/40">
+                    <td className="px-3 py-2.5 text-xs text-emerald-900/45 tabular-nums">{i + 1}</td>
                     <td className="px-4 py-2.5">
                       <Link href={`/students/${s.id}?tab=attendance`} className="font-medium whitespace-nowrap text-emerald-950 hover:underline">
                         {s.name}
@@ -330,7 +345,10 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
                       return (
                         <td key={d} className="px-1 py-2.5 text-center">
                           {st ? (
-                            <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${STATUS_STYLE[st].solid}`} title={STATUS_LABEL[st]}>
+                            <span
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold ${STATUS_STYLE[st].solid}`}
+                              title={STATUS_LABEL[st]}
+                            >
                               {STATUS_STYLE[st].letter}
                             </span>
                           ) : (

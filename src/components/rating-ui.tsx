@@ -22,7 +22,20 @@ export function Face({ rating, size = 28, dim = false }: { rating: Rating; size?
 }
 
 /** The five faces in a row with the chosen one highlighted (read-only, used on reports). */
-export function RatingScale({ value, size = 26, labels = true }: { value: Rating | null; size?: number; labels?: boolean }) {
+export function RatingScale({ value, size = 26, labels = true }: { value: Rating | null; size?: number; labels?: boolean | "selected" }) {
+  if (labels === "selected") {
+    // Compact (reports): the five faces in one row, with the chosen rating written next to them.
+    return (
+      <div className="inline-flex items-center gap-1">
+        {RATINGS.map((r) => (
+          <span key={r} className={`rounded-full ${value === r ? "ring-2 ring-offset-1" : ""}`} style={value === r ? { ["--tw-ring-color" as string]: RATING_COLOR[r] } : undefined}>
+            <Face rating={r} size={value === r ? size + 4 : size} dim={value !== r} />
+          </span>
+        ))}
+        <span className={`ml-1.5 text-[12px] font-semibold ${value ? "text-emerald-950" : "text-emerald-900/35"}`}>{value ? RATING_LABEL[value] : "Not rated"}</span>
+      </div>
+    );
+  }
   return (
     <div className="inline-flex items-end gap-1.5">
       {RATINGS.map((r) => (

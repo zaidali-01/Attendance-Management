@@ -57,7 +57,7 @@ export function ReportViewer({ reports, defaultTests = true, extra }: { reports:
       </div>
       <div className="space-y-8 print:space-y-0">
         {reports.map((r, i) => (
-          <div key={r.student.id} className="rounded-2xl bg-slate-100 p-2 sm:p-5 print:rounded-none print:bg-white print:p-0">
+          <div key={r.student.id} className="report-page rounded-2xl bg-slate-100 p-2 sm:p-5 print:rounded-none print:bg-white print:p-0">
             {/* Shrinks the A4 sheet to fit phones; printing always uses the full size. */}
             <div className="mx-auto max-w-[794px] print:max-w-none">
               <FitToWidth width={794}>

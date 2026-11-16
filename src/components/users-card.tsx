@@ -43,16 +43,19 @@ export function UsersCard() {
   const staff = (users ?? []).filter((u) => !u.student_id);
   const students = (users ?? []).filter((u) => u.student_id);
 
-  const row = (u: UserAccount) => (
+  const row = (u: UserAccount, i: number) => (
     <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-      <div className="min-w-0">
-        <span className="font-semibold text-emerald-950">{u.username}</span>
-        <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-          {ROLE_LABEL[u.role as Role] ?? u.role}
-        </span>
-        {u.id === me?.id && <span className="ml-2 text-xs text-emerald-900/45">(you)</span>}
-        <div className="mt-0.5 text-xs text-emerald-900/55">
-          {u.student_id ? `${u.student_name} · ${classLabel(u.student_class ?? "")}` : ROLE_ACCESS[u.role as Role]}
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="w-6 shrink-0 text-right text-xs text-emerald-900/40 tabular-nums">{i + 1}.</span>
+        <div className="min-w-0">
+          <span className="font-semibold text-emerald-950">{u.username}</span>
+          <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+            {ROLE_LABEL[u.role as Role] ?? u.role}
+          </span>
+          {u.id === me?.id && <span className="ml-2 text-xs text-emerald-900/45">(you)</span>}
+          <div className="mt-0.5 text-xs text-emerald-900/55">
+            {u.student_id ? `${u.student_name} · ${classLabel(u.student_class ?? "")}` : ROLE_ACCESS[u.role as Role]}
+          </div>
         </div>
       </div>
       <div className="flex gap-1">
@@ -207,13 +210,36 @@ export function AddUserModal({
           </div>
         )}
         <div>
-          <label className="label" htmlFor="u-name">Username *</label>
-          <input id="u-name" className="input" required autoFocus autoCapitalize="none" autoComplete="off" value={form.username} onChange={(e) => set("username", e.target.value)} placeholder={form.role === "student" ? "e.g. alihaider01" : "e.g. coordinator"} />
+          <label className="label" htmlFor="u-name">
+            Username *
+          </label>
+          <input
+            id="u-name"
+            className="input"
+            required
+            autoFocus
+            autoCapitalize="none"
+            autoComplete="off"
+            value={form.username}
+            onChange={(e) => set("username", e.target.value)}
+            placeholder={form.role === "student" ? "e.g. alihaider01" : "e.g. coordinator"}
+          />
           <p className="mt-1 text-xs text-emerald-900/50">Letters, numbers, dot, dash or underscore.</p>
         </div>
         <div>
-          <label className="label" htmlFor="u-pass">Password *</label>
-          <input id="u-pass" className="input" type="text" required minLength={6} autoComplete="new-password" value={form.password} onChange={(e) => set("password", e.target.value)} />
+          <label className="label" htmlFor="u-pass">
+            Password *
+          </label>
+          <input
+            id="u-pass"
+            className="input"
+            type="text"
+            required
+            minLength={6}
+            autoComplete="new-password"
+            value={form.password}
+            onChange={(e) => set("password", e.target.value)}
+          />
           <p className="mt-1 text-xs text-emerald-900/50">At least 6 characters. They can change it after signing in.</p>
         </div>
         <div className="flex justify-end gap-2 border-t border-emerald-900/10 pt-4">
@@ -255,7 +281,9 @@ export function ResetPasswordModal({ user, onClose }: { user: { id: number; user
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert kind="error">{error}</Alert>}
         <div>
-          <label className="label" htmlFor="reset-pw">New password</label>
+          <label className="label" htmlFor="reset-pw">
+            New password
+          </label>
           <input id="reset-pw" type="text" className="input" autoFocus required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           <p className="mt-1 text-xs text-emerald-900/50">At least 6 characters. They will be signed out everywhere.</p>
         </div>

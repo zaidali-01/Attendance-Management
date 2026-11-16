@@ -122,7 +122,7 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
               </div>
             </div>
           ) : (
-            <p className="mt-3 text-sm text-emerald-900/60">Your teachers haven&apos;t added this month&apos;s progress yet. Check last month&apos;s report on My Progress.</p>
+            <p className="mt-3 text-sm text-emerald-900/60">Your teachers haven&apos;t added this month&apos;s progress yet. You can see last month on My Progress.</p>
           )}
           {shownRating(report.punctuality) && (
             <div className="mt-auto pt-3 text-xs text-emerald-900/60">

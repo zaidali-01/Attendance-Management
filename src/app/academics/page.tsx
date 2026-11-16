@@ -32,6 +32,7 @@ function AcademicsView() {
     return (CLASSES as readonly string[]).includes(c ?? "") ? (c as ClassName) : "9";
   });
   const [{ year, month }, setMonth] = useState(() => parseMonthKey(params.get("month")) ?? currentMonth());
+  const [focusStudent, setFocusStudent] = useState<number | null>(null);
 
   return (
     <div>
@@ -82,9 +83,20 @@ function AcademicsView() {
         <Segmented size="sm" value={cls} onChange={setCls} options={CLASSES.map((c) => ({ value: c, label: c === "other" ? "Other" : `Class ${c}` }))} />
       </div>
 
-      {tab === "progress" && <ProgressTab key={`${cls}-${year}-${month}`} cls={cls} year={year} month={month} />}
+      {tab === "progress" && <ProgressTab key={`${cls}-${year}-${month}-${focusStudent}`} cls={cls} year={year} month={month} initialStudentId={focusStudent} />}
       {tab === "tests" && <TestsTab key={`${cls}-${year}-${month}`} cls={cls} year={year} month={month} />}
-      {tab === "reports" && <ReportsTab key={`${cls}-${year}-${month}`} cls={cls} year={year} month={month} />}
+      {tab === "reports" && (
+        <ReportsTab
+          key={`${cls}-${year}-${month}`}
+          cls={cls}
+          year={year}
+          month={month}
+          onEdit={(id) => {
+            setFocusStudent(id);
+            setTab("progress");
+          }}
+        />
+      )}
       {tab === "subjects" && <SubjectsTab key={cls} cls={cls} />}
     </div>
   );

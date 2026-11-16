@@ -1,18 +1,17 @@
 "use client";
 
-import { BookOpen, CalendarCheck, ClipboardCheck, FileText, Smile, TrendingUp } from "lucide-react";
+import { BookOpen, CalendarCheck, ClipboardCheck, Smile, TrendingUp } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Collapsible } from "@/components/collapsible";
 import { Face, RatingScale } from "@/components/rating-ui";
-import { ReportViewer } from "@/components/report-viewer";
 import { Alert, Loading, MonthPicker, PageHeader, Segmented } from "@/components/ui";
 import { useUser } from "@/components/user-context";
 import { RATING_COLOR, RATING_LABEL, shownRating, testPct, type MonthlyReport, type Rating } from "@/lib/academics";
 import { api, errorMessage } from "@/lib/client";
 import { currentMonth, formatDate, MONTHS } from "@/lib/format";
 
-/** A student's own monthly progress: Academics, Punctuality, Behaviour — or the printable report. */
+/** A student's own monthly progress (Academics, Punctuality, Behaviour) and test scores. The printable report is for staff only. */
 export default function MyProgressPage() {
   return (
     <Suspense fallback={<Loading />}>
@@ -21,7 +20,7 @@ export default function MyProgressPage() {
   );
 }
 
-type View = "progress" | "tests" | "report";
+type View = "progress" | "tests";
 
 function MyProgress() {
   const { user } = useUser();
@@ -29,7 +28,7 @@ function MyProgress() {
   const [{ year, month }, setMonth] = useState(currentMonth);
   const [view, setView] = useState<View>(() => {
     const v = params.get("view");
-    return v === "tests" || v === "report" ? v : "progress";
+    return v === "tests" ? "tests" : "progress";
   });
   const [data, setData] = useState<{ key: string; report: MonthlyReport } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,22 +73,12 @@ function MyProgress() {
                 </span>
               ),
             },
-            {
-              value: "report",
-              label: (
-                <span className="flex items-center gap-1.5">
-                  <FileText className="h-4 w-4" /> Report card
-                </span>
-              ),
-            },
           ]}
         />
       </div>
       {error && <Alert kind="error">{error}</Alert>}
       {!r ? (
         !error && <Loading />
-      ) : view === "report" ? (
-        <ReportViewer key={key} reports={[r]} />
       ) : view === "tests" ? (
         <TestScores r={r} />
       ) : (

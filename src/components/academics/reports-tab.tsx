@@ -12,7 +12,7 @@ import { AverageFace } from "../report-sheet";
 import { Alert, EmptyState, Loading, Toggle } from "../ui";
 
 /** Every student's report for the month, with what is still missing. */
-export function ReportsTab({ cls, year, month }: { cls: ClassName; year: number; month: number }) {
+export function ReportsTab({ cls, year, month, onEdit }: { cls: ClassName; year: number; month: number; onEdit: (studentId: number) => void }) {
   const [reports, setReports] = useState<MonthlyReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [includeTests, setIncludeTests] = useState(true);
@@ -58,6 +58,7 @@ export function ReportsTab({ cls, year, month }: { cls: ClassName; year: number;
           <table className="w-full min-w-[680px] text-sm">
             <thead className="bg-emerald-50/70 text-left text-xs font-semibold tracking-wide text-emerald-900/60 uppercase">
               <tr>
+                <th className="w-12 px-4 py-3 whitespace-nowrap">Sr #</th>
                 <th className="px-4 py-3">Student</th>
                 <th className="px-4 py-3">Subjects rated</th>
                 <th className="px-4 py-3">Tests</th>
@@ -67,13 +68,14 @@ export function ReportsTab({ cls, year, month }: { cls: ClassName; year: number;
               </tr>
             </thead>
             <tbody className="divide-y divide-emerald-900/5">
-              {reports.map((r) => {
+              {reports.map((r, i) => {
                 const rated = r.subjects.filter((s) => s.rating).length;
                 const tests = r.subjects.reduce((a, s) => a + s.tests.length, 0);
                 const marked = r.subjects.reduce((a, s) => a + s.tests.filter((t) => t.marks != null || t.absent).length, 0);
                 const complete = r.subjects.length > 0 && rated === r.subjects.length && !!r.behavior.rating;
                 return (
                   <tr key={r.student.id} className="hover:bg-emerald-50/40">
+                    <td className="px-4 py-3 text-xs text-emerald-900/45 tabular-nums">{i + 1}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         {complete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <CircleDashed className="h-4 w-4 text-emerald-900/25" />}
@@ -99,9 +101,9 @@ export function ReportsTab({ cls, year, month }: { cls: ClassName; year: number;
                     <td className="px-4 py-3">{r.behavior.rating ? <Face rating={r.behavior.rating} size={22} /> : <span className="text-xs text-amber-700">Not set</span>}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
-                        <Link href={`/academics?tab=progress&class=${cls}&month=${monthKey(year, month)}`} className="btn-ghost px-2 py-1.5 text-xs">
+<button className="btn-ghost px-2 py-1.5 text-xs" onClick={() => onEdit(r.student.id)}>
                           Edit
-                        </Link>
+                        </button>
                         <Link href={`/academics/report?student=${r.student.id}&${q}`} className="btn-secondary px-3 py-1.5 text-xs">
                           <FileText className="h-3.5 w-3.5" /> Report
                         </Link>

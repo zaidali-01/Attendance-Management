@@ -35,7 +35,7 @@ function completion(s: Row) {
 }
 
 /** Monthly progress: class list on the left, the selected student's month on the right (all subjects, behaviour, attendance). */
-export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number; month: number }) {
+export function ProgressTab({ cls, year, month, initialStudentId }: { cls: ClassName; year: number; month: number; initialStudentId?: number | null }) {
   const toast = useToast();
   const [sheet, setSheet] = useState<ProgressSheet | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,8 +59,8 @@ export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number
     [cls, year, month],
   );
   useEffect(() => {
-    load();
-  }, [load]);
+    load(initialStudentId ?? undefined);
+  }, [load, initialStudentId]);
 
   const student = sheet?.students.find((s) => s.id === selected) ?? null;
   const done = useMemo(() => (sheet?.students ?? []).filter((s) => completion(s).done).length, [sheet]);
@@ -130,9 +130,9 @@ export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number
           Student · {done} of {sheet.students.length} complete
         </label>
         <select id="pick-student" className="input" value={selected ?? ""} onChange={(e) => pick(Number(e.target.value))}>
-          {sheet.students.map((s) => (
+          {sheet.students.map((s, i) => (
             <option key={s.id} value={s.id}>
-              {completion(s).done ? "✓ " : ""}
+              {i + 1}. {completion(s).done ? "✓ " : ""}
               {s.name}
               {s.roll_no ? ` (Roll ${s.roll_no})` : ""}
             </option>
@@ -152,7 +152,7 @@ export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number
           </div>
         </div>
         <ul className="max-h-[60vh] divide-y divide-emerald-900/5 overflow-y-auto">
-          {sheet.students.map((s) => {
+          {sheet.students.map((s, i) => {
             const c = completion(s);
             return (
               <li key={s.id}>
@@ -163,7 +163,10 @@ export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number
                   onClick={() => pick(s.id)}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate font-medium text-emerald-950">{s.name}</span>
+                    <span className="block truncate font-medium text-emerald-950">
+                      <span className="mr-1.5 text-xs font-normal text-emerald-900/40 tabular-nums">{i + 1}.</span>
+                      {s.name}
+                    </span>
                     <span className="text-xs text-emerald-900/50">
                       {s.roll_no ? `Roll ${s.roll_no} · ` : ""}
                       {c.total ? `${c.rated}/${c.total} subjects` : "no subjects"}
@@ -283,8 +286,8 @@ export function ProgressTab({ cls, year, month }: { cls: ClassName; year: number
                     ))}
                   </div>
                   <p className="mt-2 text-[11px] text-emerald-900/50">
-                    Worked out automatically from the whole month&apos;s attendance: Regularity from attendance %, Punctuality from the share of attended days that
-                    were on time (95%+ Excellent, 85%+ Good, 75%+ Medium, 60%+ Poor).
+                    Worked out automatically from the whole month&apos;s attendance: Regularity from attendance %, Punctuality from the share of attended days
+                    that were on time (95%+ Excellent, 85%+ Good, 75%+ Medium, 60%+ Poor).
                   </p>
                 </div>
               </div>

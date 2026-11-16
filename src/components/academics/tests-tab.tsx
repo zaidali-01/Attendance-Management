@@ -287,6 +287,7 @@ function MarksSheet({ testId, onDone }: { testId: number; onDone: () => void }) 
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-emerald-50 text-left text-xs font-semibold tracking-wide text-emerald-900/60 uppercase">
               <tr>
+                <th className="w-10 px-3 py-2 whitespace-nowrap">Sr #</th>
                 <th className="px-3 py-2">Student</th>
                 <th className="px-3 py-2">Marks</th>
                 <th className="px-3 py-2 text-center">Absent</th>
@@ -300,6 +301,7 @@ function MarksSheet({ testId, onDone }: { testId: number; onDone: () => void }) 
                 const bad = invalid.some((x) => x.id === r.id);
                 return (
                   <tr key={r.id}>
+                    <td className="px-3 py-2 text-xs text-emerald-900/45 tabular-nums">{i + 1}</td>
                     <td className="px-3 py-2">
                       <div className="font-medium text-emerald-950">{r.name}</div>
                       {r.roll_no && <div className="text-xs text-emerald-900/50">Roll {r.roll_no}</div>}

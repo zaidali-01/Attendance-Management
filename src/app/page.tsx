@@ -162,10 +162,13 @@ function StaffHome() {
                 </EmptyState>
               ) : (
                 <ul className="max-h-[26rem] divide-y divide-emerald-900/5 overflow-y-auto">
-                  {d.unpaid.map((s) => (
+                  {d.unpaid.map((s, i) => (
                     <li key={s.id} className="flex items-center justify-between gap-3 px-5 py-3">
                       <Link href={`/students/${s.id}`} className="min-w-0">
-                        <div className="truncate font-medium text-emerald-950 hover:underline">{s.name}</div>
+                        <div className="truncate font-medium text-emerald-950 hover:underline">
+                          <span className="mr-1.5 text-xs font-normal text-emerald-900/40 tabular-nums">{i + 1}.</span>
+                          {s.name}
+                        </div>
                         <div className="text-xs text-emerald-900/55">
                           {classLabel(s.class_name)}
                           {s.roll_no ? ` · Roll ${s.roll_no}` : ""} ·{" "}

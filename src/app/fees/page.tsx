@@ -222,6 +222,7 @@ function FeesView() {
                   <table className="w-full text-sm">
                     <thead className="bg-emerald-50/70 text-left text-xs font-semibold tracking-wide text-emerald-900/60 uppercase">
                       <tr>
+                        <th className="w-12 px-4 py-3 whitespace-nowrap">Sr #</th>
                         <th className="px-4 py-3">Student</th>
                         <th className="px-4 py-3">Class</th>
                         <th className="px-4 py-3">Due fee</th>
@@ -231,8 +232,9 @@ function FeesView() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-emerald-900/5">
-                      {shown.map((s) => (
+                      {shown.map((s, i) => (
                         <tr key={s.id} className="hover:bg-emerald-50/40">
+                          <td className="px-4 py-3 text-xs text-emerald-900/45 tabular-nums">{i + 1}</td>
                           <td className="px-4 py-3">
                             <Link href={`/students/${s.id}`} className="font-medium text-emerald-950 hover:underline">
                               {s.name}
@@ -265,11 +267,14 @@ function FeesView() {
                   </table>
                 </div>
                 <ul className="divide-y divide-emerald-900/5 md:hidden">
-                  {shown.map((s) => (
+                  {shown.map((s, i) => (
                     <li key={s.id} className="p-4">
                       <div className="flex items-start justify-between gap-3">
                         <Link href={`/students/${s.id}`} className="min-w-0">
-                          <div className="truncate font-semibold text-emerald-950">{s.name}</div>
+                          <div className="truncate font-semibold text-emerald-950">
+                            <span className="mr-1.5 text-xs font-normal text-emerald-900/40 tabular-nums">{i + 1}.</span>
+                            {s.name}
+                          </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-emerald-900/60">
                             <ClassBadge className={s.class_name} />
                             {s.roll_no && <span>Roll {s.roll_no}</span>}
