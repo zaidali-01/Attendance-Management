@@ -1,5 +1,6 @@
 import { handle, HttpError, isId, parseId, readJson } from "@/lib/api";
-import { requireUser } from "@/lib/auth";
+import { assertCanSeeStudent, requireStaff, requireUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { getDb } from "@/lib/db";
 import { isValidYmd } from "@/lib/format";
 import { CLASSES, DAY_STATUSES, type ClassName, type DayMark, type DayStatus } from "@/lib/types";
@@ -9,7 +10,7 @@ const MAX_RANGE_DAYS = 400;
 
 /** Marks between ?start= and ?end=, for one ?studentId= or one ?class= (or everyone). */
 export const GET = handle(async (req: Request) => {
-  await requireUser();
+  const user = await requireUser();
   const params = new URL(req.url).searchParams;
   const start = params.get("start");
   const end = params.get("end");
@@ -18,6 +19,11 @@ export const GET = handle(async (req: Request) => {
   const studentId = params.get("studentId") ? parseId(params.get("studentId")) : null;
   const cls = params.get("class");
   if (cls && !CLASSES.includes(cls as ClassName)) throw new HttpError(400, "Unknown class");
+  // Students may only read their own marks.
+  if (!can(user.role, "staff")) {
+    if (!studentId) throw new HttpError(403, "You can only see your own attendance");
+    assertCanSeeStudent(user, studentId);
+  }
 
   const sql = await getDb();
   const rows = await sql<DayMark[]>`
@@ -35,7 +41,7 @@ export const GET = handle(async (req: Request) => {
  * Used for one student or a whole class at once ("All present", "Holiday").
  */
 export const PUT = handle(async (req: Request) => {
-  await requireUser();
+  await requireStaff();
   const { marks } = await readJson<{ marks?: { studentId: number; day: string; status: DayStatus | null }[] }>(req);
   if (!Array.isArray(marks) || marks.length === 0) throw new HttpError(400, "Nothing to save");
   if (marks.length > 1000) throw new HttpError(400, "Too many marks at once");

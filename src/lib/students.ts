@@ -1,11 +1,12 @@
 import "server-only";
 import { HttpError } from "./api";
+import { isSubject, SUBJECTS } from "./academics";
 import { CLASSES, type ClassName } from "./types";
 
-export const STUDENT_COLUMNS = "id, name, class_name, roll_no, monthly_fee, admission_form, created_at";
+export const STUDENT_COLUMNS = "id, name, class_name, roll_no, monthly_fee, admission_form, created_at, subjects";
 
 /** The only columns a student update may change. */
-export const STUDENT_FIELDS = ["name", "class_name", "roll_no", "monthly_fee", "admission_form"] as const;
+export const STUDENT_FIELDS = ["name", "class_name", "roll_no", "monthly_fee", "admission_form", "subjects"] as const;
 
 export type StudentInput = {
   name: string;
@@ -13,6 +14,7 @@ export type StudentInput = {
   roll_no: string | null;
   monthly_fee: number;
   admission_form: boolean;
+  subjects: string[];
 };
 
 /** Validates a full student (create) or only the given fields (partial update). */
@@ -44,5 +46,11 @@ export function parseStudent(body: Record<string, unknown>, partial = false): Pa
     out.monthly_fee = Math.round(fee);
   }
   if (!partial || has("admission_form")) out.admission_form = Boolean(body.admission_form);
+  if (!partial || has("subjects")) {
+    const list = Array.isArray(body.subjects) ? body.subjects : [];
+    if (!list.every(isSubject)) throw new HttpError(400, "Unknown subject");
+    // Keep the standard order and drop repeats.
+    out.subjects = SUBJECTS.filter((s) => list.includes(s));
+  }
   return out;
 }

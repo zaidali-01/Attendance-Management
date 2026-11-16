@@ -10,7 +10,7 @@ import { Alert, EmptyState, Loading, MonthPicker, PageHeader, Segmented, Spinner
 import { FitToWidth, SHEET_WIDTH, VoucherSheet, type VoucherData } from "@/components/voucher";
 import { api, errorMessage } from "@/lib/client";
 import { currentMonth, dueDate, formatDate, money, monthKey, MONTHS, parseMonthKey, todayYmd } from "@/lib/format";
-import { CLASSES, classLabel, DEFAULT_SETTINGS, METHOD_LABEL, type ClassName, type Settings, type StudentWithPayment } from "@/lib/types";
+import { challanFeeFor, CLASSES, classLabel, DEFAULT_SETTINGS, METHOD_LABEL, type ClassName, type Settings, type StudentWithPayment } from "@/lib/types";
 
 type Mode = "student" | "class";
 
@@ -141,10 +141,18 @@ function ChallansView() {
             </div>
 
             <div className="rounded-xl bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900/75">
-              Fee on every challan: <b>{money(s.challanFee)}</b>
-              {mode === "student" && student && student.monthly_fee > 0 && student.monthly_fee !== s.challanFee && (
-                <> (this student&apos;s own fee is {money(student.monthly_fee)})</>
-              )}
+              {(() => {
+                const c = mode === "student" ? student?.class_name : cls;
+                const fee = c ? challanFeeFor(s, c) : null;
+                return fee == null ? (
+                  <>Fee on challans depends on the class</>
+                ) : (
+                  <>
+                    Fee on {classLabel(c!)} challans: <b>{money(fee)}</b>
+                    {mode === "student" && student && student.monthly_fee > 0 && student.monthly_fee !== fee && <> (this student&apos;s own fee is {money(student.monthly_fee)})</>}
+                  </>
+                );
+              })()}
               . Change it in{" "}
               <Link href="/settings" className="font-semibold underline">
                 Settings

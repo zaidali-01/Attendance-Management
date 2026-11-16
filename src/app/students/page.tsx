@@ -180,7 +180,7 @@ function StudentsView() {
                           </button>
                         </td>
                         <td className="px-4 py-3">
-                          <FeeBadge payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
+                          <FeeBadge fee={s.fee} payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-0.5">
@@ -213,7 +213,7 @@ function StudentsView() {
                           <span>· {s.monthly_fee ? money(s.monthly_fee) : "fee not set"}</span>
                         </div>
                       </Link>
-                      <FeeBadge payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
+                      <FeeBadge fee={s.fee} payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
                     </div>
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <button onClick={() => toggleForm(s)} className="flex items-center gap-1.5 text-xs text-emerald-900/60">
@@ -246,7 +246,7 @@ function StudentsView() {
         {editing !== null && (
           <StudentForm
             student={editing === "new" ? null : editing}
-            challanFee={settings.challanFee}
+            settings={settings}
             onCancel={closeForm}
             onSaved={(s) => {
               toast("success", editing === "new" ? `${s.name} added` : `${s.name} saved`);
@@ -262,7 +262,7 @@ function StudentsView() {
         title="Delete student?"
         message={
           <>
-            <strong>{deleting?.name}</strong> and all of their fee payments and attendance records will be deleted. This cannot be undone.
+            <strong>{deleting?.name}</strong> and all of their fee payments, attendance, academic records and their login will be deleted. This cannot be undone.
           </>
         }
         busy={busy}

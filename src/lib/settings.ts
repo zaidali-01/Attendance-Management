@@ -8,7 +8,10 @@ export async function getSettings(): Promise<Settings> {
   const stored = Object.fromEntries(
     rows.filter((r) => r.key in DEFAULT_SETTINGS).map((r) => [r.key, safeParse(r.value)]),
   ) as Partial<Settings>;
-  return { ...DEFAULT_SETTINGS, ...stored };
+  // Before fees were split by class there was one "challanFee"; it is the starting value for all three.
+  const legacy = Number(safeParse(rows.find((r) => r.key === "challanFee")?.value ?? "")) || undefined;
+  const start = legacy ? { matricFee: legacy, interFee: legacy, otherFee: legacy } : {};
+  return { ...DEFAULT_SETTINGS, ...start, ...stored };
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

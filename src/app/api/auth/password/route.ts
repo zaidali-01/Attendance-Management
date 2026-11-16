@@ -17,7 +17,7 @@ export const PUT = handle(async (req: Request) => {
   const [row] = await sql<{ password_hash: string }[]>`select password_hash from users where id = ${user.id}`;
   if (!row || !verifyPassword(currentPassword, row.password_hash)) throw new HttpError(400, "Current password is incorrect");
 
-  await sql`update users set password_hash = ${hashPassword(newPassword)} where id = ${user.id}`;
+  await sql`update users set password_hash = ${hashPassword(newPassword)}, password_changed = true where id = ${user.id}`;
   await sql`delete from sessions where user_id = ${user.id} and token_hash <> ${user.tokenHash}`;
   return Response.json({ ok: true });
 });

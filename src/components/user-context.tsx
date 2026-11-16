@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { can, type Permission } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/types";
 
 type UserState = { user: SessionUser | null; loading: boolean };
@@ -21,4 +22,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
 export function useUser() {
   return useContext(UserContext);
+}
+
+/** True when the signed-in user's role has the permission (false while loading). */
+export function useCan(permission: Permission): boolean {
+  const { user } = useUser();
+  return can(user?.role, permission);
 }

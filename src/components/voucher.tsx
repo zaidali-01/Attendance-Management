@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { PAYMENT_QR, QR_TITLE } from "@/lib/challan";
 import { formatDate, MONTHS, ordinal } from "@/lib/format";
-import type { Settings } from "@/lib/types";
+import { challanFeeFor, type Settings } from "@/lib/types";
 
 export type VoucherData = {
   name: string;
@@ -75,7 +75,7 @@ export const VoucherCopy = forwardRef<HTMLDivElement, { data: VoucherData; setti
 
       <div className="mt-5 flex items-center justify-between border-2 border-black px-3 py-2.5">
         <span className="text-[16px]">Monthly Tuition Fee&nbsp;&nbsp;=</span>
-        <span className="text-[22px] font-bold">{settings.challanFee}/-</span>
+        <span className="text-[22px] font-bold">{challanFeeFor(settings, data.className)}/-</span>
       </div>
 
       <div className="mt-3 flex items-baseline justify-between gap-2 text-[14px]">

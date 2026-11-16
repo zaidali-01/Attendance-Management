@@ -31,6 +31,12 @@ function PayForm({ target, onClose, onSaved }: { target: PayTarget; onClose: () 
   const [method, setMethod] = useState<PaymentMethod | null>(payment?.method ?? null);
   const [paidOn, setPaidOn] = useState(payment?.paid_on ?? todayYmd());
   const [note, setNote] = useState(payment?.note ?? "");
+  const [adjusted, setAdjusted] = useState(payment?.adjusted ?? false);
+  const fee = student.monthly_fee;
+  const paid = Number(amount) || 0;
+  const diff = paid - fee;
+  const showAdjust = fee > 0 && paid > 0 && diff !== 0;
+  const pending = showAdjust && !adjusted && diff < 0 ? -diff : 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,9 +48,14 @@ function PayForm({ target, onClose, onSaved }: { target: PayTarget; onClose: () 
     try {
       const saved = await api<Payment>("/api/payments", {
         method: "PUT",
-        json: { studentId: student.id, year, month, amount: Number(amount), method, paidOn, note },
+        json: { studentId: student.id, year, month, amount: Number(amount), method, paidOn, note, adjusted: showAdjust && adjusted },
       });
-      toast("success", `${student.name}: ${MONTHS[month - 1]} fee marked as paid (${method === "cash" ? "Cash" : "Online"})`);
+      toast(
+        "success",
+        pending
+          ? `${student.name}: Rs ${paid.toLocaleString("en-US")} received for ${MONTHS[month - 1]}, Rs ${pending.toLocaleString("en-US")} still pending`
+          : `${student.name}: ${MONTHS[month - 1]} fee marked as paid (${method === "cash" ? "Cash" : "Online"})`,
+      );
       onSaved(saved);
     } catch (err) {
       setError(errorMessage(err));
@@ -92,13 +103,51 @@ function PayForm({ target, onClose, onSaved }: { target: PayTarget; onClose: () 
         <div>
           <label className="label" htmlFor="p-amount">Amount paid (Rs) *</label>
           <input id="p-amount" className="input" type="number" min={1} step={1} inputMode="numeric" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {student.monthly_fee > 0 && <p className="mt-1 text-xs text-emerald-900/50">Student&apos;s fee: Rs {student.monthly_fee.toLocaleString("en-US")}</p>}
+          {fee > 0 && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-emerald-900/50">
+              Student&apos;s fee: Rs {fee.toLocaleString("en-US")}
+              {paid !== fee && (
+                <button type="button" className="font-semibold text-emerald-700 hover:underline" onClick={() => setAmount(String(fee))}>
+                  Use full fee
+                </button>
+              )}
+            </p>
+          )}
+          {payment && <p className="mt-0.5 text-xs text-emerald-900/50">Enter the total received for this month.</p>}
         </div>
         <div>
           <label className="label" htmlFor="p-date">Paid on *</label>
           <input id="p-date" className="input" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         </div>
       </div>
+      {showAdjust && (
+        <div className={`rounded-xl border p-3 text-sm ${diff < 0 ? "border-orange-200 bg-orange-50/60" : "border-sky-200 bg-sky-50/60"}`}>
+          <p className="text-emerald-950">
+            {diff < 0 ? (
+              <>
+                Rs {(-diff).toLocaleString("en-US")} <b>less</b> than this student&apos;s fee (Rs {fee.toLocaleString("en-US")}).
+              </>
+            ) : (
+              <>
+                Rs {diff.toLocaleString("en-US")} <b>more</b> than this student&apos;s fee (Rs {fee.toLocaleString("en-US")}).
+              </>
+            )}
+          </p>
+          <label className="mt-2 flex cursor-pointer items-start gap-2">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-700" checked={adjusted} onChange={(e) => setAdjusted(e.target.checked)} />
+            <span>
+              <b>Make Rs {paid.toLocaleString("en-US")} the fee for {MONTHS[month - 1]}</b>
+              <span className="block text-xs text-emerald-900/60">
+                {adjusted
+                  ? "This month's expected fee changes to the amount paid, so nothing is pending."
+                  : diff < 0
+                    ? `Not ticked: Rs ${(-diff).toLocaleString("en-US")} stays pending for ${MONTHS[month - 1]}.`
+                    : "Not ticked: the extra amount is simply recorded with this payment."}
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="p-note">Note</label>
         <input id="p-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional, e.g. includes late fine" />
@@ -109,7 +158,7 @@ function PayForm({ target, onClose, onSaved }: { target: PayTarget; onClose: () 
         </button>
         <button type="submit" className="btn-primary" disabled={busy}>
           {busy && <Spinner className="h-4 w-4" />}
-          {payment ? "Save payment" : "Mark as paid"}
+          {payment ? "Save payment" : pending ? "Save part payment" : "Mark as paid"}
         </button>
       </div>
     </form>

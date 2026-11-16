@@ -6,12 +6,20 @@ import { useCallback, useEffect, useState } from "react";
 import { PayModal, type PayTarget } from "@/components/pay-modal";
 import { STATUS_STYLE } from "@/components/attendance-ui";
 import { Alert, ClassBadge, EmptyState, Loading, MonthPicker, StatCard } from "@/components/ui";
+import { StudentHome } from "@/components/student-home";
 import { useUser } from "@/components/user-context";
+import { can } from "@/lib/permissions";
 import { api, errorMessage } from "@/lib/client";
 import { currentMonth, formatDate, formatDay, money, MONTHS, todayYmd } from "@/lib/format";
 import { CLASSES, classLabel, DAY_STATUSES, METHOD_LABEL, STATUS_LABEL, type DashboardResponse } from "@/lib/types";
 
 export default function HomePage() {
+  const { user, loading } = useUser();
+  if (loading || !user) return <Loading />;
+  return can(user.role, "staff") ? <StaffHome /> : <StudentHome studentId={user.studentId} />;
+}
+
+function StaffHome() {
   const { user } = useUser();
   const [{ year, month }, setMonth] = useState(currentMonth);
   const [data, setData] = useState<{ key: string; res: DashboardResponse } | null>(null);
@@ -29,7 +37,6 @@ export default function HomePage() {
   useEffect(load, [load]);
 
   const d = data?.key === key ? data.res : null;
-  const pct = d && d.totalStudents ? Math.round((d.paidCount / d.totalStudents) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -135,46 +142,51 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="card p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-semibold text-emerald-950">Collection progress</h3>
-              <span className="text-sm text-emerald-900/60">
-                {money(d.collected)} of {money(d.expected)} expected
-              </span>
-            </div>
-            <div className="mt-3 h-3 overflow-hidden rounded-full bg-emerald-900/5">
-              <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-700 transition-all" style={{ width: `${pct}%` }} />
-            </div>
-            <p className="mt-2 text-xs text-emerald-900/55">
-              {pct}% of students have paid. Expected = sum of each student&apos;s own monthly fee.
-              {d.feeNotSet > 0 && ` ${d.feeNotSet} student${d.feeNotSet === 1 ? " has" : "s have"} no fee set yet.`}
-            </p>
-          </div>
-
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="card overflow-hidden">
               <div className="flex items-center justify-between border-b border-emerald-900/10 px-5 py-4">
-                <h3 className="font-semibold text-emerald-950">Unpaid this month</h3>
+                <h3 className="font-semibold text-emerald-950">
+                  Still owe this month {d.unpaid.length > 0 && <span className="text-emerald-900/45">({d.unpaid.length})</span>}
+                </h3>
                 <Link href={`/fees?month=${year}-${String(month).padStart(2, "0")}&status=unpaid`} className="flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline">
                   See all <ArrowRight className="h-4 w-4" />
                 </Link>
               </div>
               {d.unpaid.length === 0 ? (
-                <EmptyState icon={<Wallet className="h-10 w-10" />} title={d.totalStudents ? "Everyone has paid" : "No students yet"} />
+                <EmptyState icon={<Wallet className="h-10 w-10" />} title={d.totalStudents ? "Everyone has paid" : "No students yet"}>
+                  {d.totalStudents > 0 && (
+                    <Link href="/fees" className="font-semibold text-emerald-700 underline">
+                      See fee collection
+                    </Link>
+                  )}
+                </EmptyState>
               ) : (
-                <ul className="divide-y divide-emerald-900/5">
+                <ul className="max-h-[26rem] divide-y divide-emerald-900/5 overflow-y-auto">
                   {d.unpaid.map((s) => (
                     <li key={s.id} className="flex items-center justify-between gap-3 px-5 py-3">
                       <Link href={`/students/${s.id}`} className="min-w-0">
                         <div className="truncate font-medium text-emerald-950 hover:underline">{s.name}</div>
                         <div className="text-xs text-emerald-900/55">
                           {classLabel(s.class_name)}
-                          {s.roll_no ? ` · Roll ${s.roll_no}` : ""} · {s.monthly_fee ? money(s.monthly_fee) : "fee not set"}
+                          {s.roll_no ? ` · Roll ${s.roll_no}` : ""} ·{" "}
+                          {s.status === "partial" ? (
+                            <span className="font-semibold text-orange-700">{money(s.pending)} pending (part paid)</span>
+                          ) : s.monthly_fee ? (
+                            <span>{money(s.pending)} due</span>
+                          ) : (
+                            "fee not set"
+                          )}
                         </div>
                       </Link>
-                      <button className="btn-secondary shrink-0 px-3 py-1.5 text-xs" onClick={() => setPay({ student: s, year, month, payment: null })}>
-                        Mark paid
-                      </button>
+                      {s.status === "partial" ? (
+                        <Link href={`/fees?month=${year}-${String(month).padStart(2, "0")}&status=unpaid`} className="btn-secondary shrink-0 px-3 py-1.5 text-xs">
+                          Update
+                        </Link>
+                      ) : (
+                        <button className="btn-secondary shrink-0 px-3 py-1.5 text-xs" onClick={() => setPay({ student: s, year, month, payment: null })}>
+                          Mark paid
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

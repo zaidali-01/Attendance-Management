@@ -27,6 +27,8 @@ export function proxy(req: NextRequest) {
   }
 
   if (pathname === "/login" || pathname.startsWith("/api/auth/")) return NextResponse.next();
+  // Server-to-server requests from the Employee Attendance Portal; they carry the link key (checked in the route).
+  if (pathname.startsWith("/api/external/")) return NextResponse.next();
   if (req.cookies.has(SESSION_COOKIE)) return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {

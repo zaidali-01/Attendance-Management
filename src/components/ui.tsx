@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, CircleDashed, Info, Loader2, X } from "lucide-react";
 import { useEffect } from "react";
 import { MONTHS } from "@/lib/format";
-import { classLabel, classShort, METHOD_LABEL, type Payment } from "@/lib/types";
+import { classLabel, classShort, METHOD_LABEL, type MonthFee, type Payment } from "@/lib/types";
 
 export function PageHeader({
   title,
@@ -164,21 +164,30 @@ export function ClassBadge({ className: c, short }: { className: string; short?:
   );
 }
 
-/** Paid (with method) / Unpaid / Overdue. */
-export function FeeBadge({ payment, overdue }: { payment: Payment | null; overdue?: boolean }) {
-  if (payment) {
+/** Paid (with method) / Partly paid / Unpaid / Overdue, from the month's fee status. */
+export function FeeBadge({ fee, payment, overdue }: { fee: MonthFee | null; payment: Payment | null; overdue?: boolean }) {
+  const pill = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset";
+  if (fee?.status === "paid" && payment) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-emerald-800 ring-1 ring-emerald-600/20 ring-inset">
+      <span className={`${pill} bg-emerald-100 text-emerald-800 ring-emerald-600/20`}>
         <CheckCircle2 className="h-3 w-3" /> Paid · {METHOD_LABEL[payment.method]}
       </span>
     );
   }
+  if (fee?.status === "partial") {
+    return (
+      <span className={`${pill} bg-orange-50 text-orange-700 ring-orange-600/20`}>
+        <CircleDashed className="h-3 w-3" /> Partly paid · Rs {fee.pending.toLocaleString("en-US")} pending
+      </span>
+    );
+  }
+  if (fee?.status === "not-joined") return <span className={`${pill} bg-slate-50 text-slate-500 ring-slate-400/20`}>Before joining</span>;
   return overdue ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-red-700 ring-1 ring-red-600/20 ring-inset">
+    <span className={`${pill} bg-red-100 text-red-700 ring-red-600/20`}>
       <AlertTriangle className="h-3 w-3" /> Overdue
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-amber-800 ring-1 ring-amber-600/20 ring-inset">
+    <span className={`${pill} bg-amber-50 text-amber-800 ring-amber-600/20`}>
       <CircleDashed className="h-3 w-3" /> Unpaid
     </span>
   );

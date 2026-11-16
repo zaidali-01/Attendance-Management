@@ -1,19 +1,31 @@
 "use client";
 
-import { CalendarCheck, ChevronDown, Home, KeyRound, LogOut, Menu, ReceiptText, Settings, UserCircle, Users, Wallet, X } from "lucide-react";
+import { CalendarCheck, ChevronDown, GraduationCap, Home, KeyRound, LogOut, Menu, ReceiptText, Settings, TrendingUp, UserCircle, Users, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { can, ROLE_LABEL, type Permission, type Role } from "@/lib/permissions";
 import { Logo } from "./logo";
 import { useUser } from "./user-context";
 
-const LINKS = [
+
+type NavLink = { href: string; label: string; icon: typeof Home; permission?: Permission };
+
+const STAFF_LINKS: NavLink[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/students", label: "Students", icon: Users },
   { href: "/attendance", label: "Attendance", icon: CalendarCheck },
+  { href: "/academics", label: "Academics", icon: GraduationCap },
   { href: "/fees", label: "Fees", icon: Wallet },
   { href: "/challans", label: "Challans", icon: ReceiptText },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/settings", label: "Settings", icon: Settings, permission: "settings" },
+];
+
+const STUDENT_LINKS: NavLink[] = [
+  { href: "/", label: "My Home", icon: Home },
+  { href: "/my/progress", label: "My Progress", icon: TrendingUp },
+  { href: "/my/attendance", label: "My Attendance", icon: CalendarCheck },
+  { href: "/my/fees", label: "My Fees", icon: Wallet },
 ];
 
 export function Nav() {
@@ -32,6 +44,7 @@ export function Nav() {
 
   if (pathname === "/login") return null;
 
+  const LINKS = !user ? [] : can(user.role, "staff") ? STAFF_LINKS.filter((l) => !l.permission || can(user.role, l.permission)) : STUDENT_LINKS;
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/attendance" && pathname.startsWith("/reports"));
 
@@ -49,7 +62,7 @@ export function Nav() {
           <Logo className="h-9 w-9 shrink-0" />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-base font-bold tracking-tight">Al-Ismat Academy</span>
-            <span className="block truncate text-[11px] font-medium text-emerald-100/80">Student Portal</span>
+            <span className="block truncate text-[11px] font-medium text-emerald-100/80">{user && !can(user.role, "staff") ? "My Portal" : "Student Portal"}</span>
           </span>
         </Link>
 
@@ -83,7 +96,7 @@ export function Nav() {
                 <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl bg-white text-emerald-950 shadow-lg ring-1 ring-emerald-900/10">
                   <div className="border-b border-emerald-900/10 px-4 py-3">
                     <div className="font-semibold">{user.username}</div>
-                    <div className="text-xs text-emerald-900/55">Administrator</div>
+                    <div className="text-xs text-emerald-900/55">{ROLE_LABEL[user.role as Role] ?? user.role}</div>
                   </div>
                   <Link href="/account" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-emerald-50">
                     <KeyRound className="h-4 w-4 text-emerald-700" /> Change password

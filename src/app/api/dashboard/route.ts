@@ -1,18 +1,19 @@
 import { handle, parseMonth } from "@/lib/api";
-import { isValidYmd } from "@/lib/format";
-import { requireUser } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { monthFee, owes } from "@/lib/fees";
+import { isValidYmd } from "@/lib/format";
 import type { DashboardResponse, Payment, Student } from "@/lib/types";
 
-/** Totals for the home page for one month (?year=&month=). */
+/** Totals for the home page for one month (?year=&month=), plus today's attendance (?today=). */
 export const GET = handle(async (req: Request) => {
-  await requireUser();
+  await requireStaff();
   const params = new URL(req.url).searchParams;
   const { year, month } = parseMonth(params);
   const today = params.get("today");
   const sql = await getDb();
   const [students, payments, recent, todayRows] = await Promise.all([
-    sql<Student[]>`select id, name, class_name, roll_no, monthly_fee, admission_form from students order by name`,
+    sql<Student[]>`select id, name, class_name, roll_no, monthly_fee, admission_form, created_at from students order by name`,
     sql<Payment[]>`select * from fee_payments where year = ${year} and month = ${month}`,
     sql<DashboardResponse["recentPayments"]>`
       select p.*, s.name, s.class_name from fee_payments p join students s on s.id = p.student_id
@@ -23,27 +24,31 @@ export const GET = handle(async (req: Request) => {
   ]);
   const todayCount = (s: string) => todayRows?.find((r) => r.status === s)?.n ?? 0;
 
-  const paid = new Set(payments.map((p) => p.student_id));
+  const byStudent = new Map(payments.map((p) => [p.student_id, p]));
+  const fees = students.map((s) => ({ s, fee: monthFee(s, byStudent.get(s.id) ?? null, year, month) }));
   const byClass: Record<string, number> = {};
   for (const s of students) byClass[s.class_name] = (byClass[s.class_name] ?? 0) + 1;
-  const unpaid = students.filter((s) => !paid.has(s.id));
+  const owing = fees.filter((f) => owes(f.fee));
 
   const res: DashboardResponse = {
     year,
     month,
     totalStudents: students.length,
     byClass,
-    paidCount: paid.size,
-    unpaidCount: unpaid.length,
+    paidCount: fees.filter((f) => f.fee.status === "paid").length,
+    unpaidCount: owing.length,
     collected: payments.reduce((a, p) => a + p.amount, 0),
-    expected: students.reduce((a, s) => a + s.monthly_fee, 0),
+    expected: fees.reduce((a, f) => a + f.fee.due, 0),
     byMethod: {
       online: payments.filter((p) => p.method === "online").reduce((a, p) => a + p.amount, 0),
       cash: payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0),
     },
     formsPending: students.filter((s) => !s.admission_form).length,
     feeNotSet: students.filter((s) => s.monthly_fee === 0).length,
-    unpaid: unpaid.slice(0, 8).map(({ id, name, class_name, roll_no, monthly_fee }) => ({ id, name, class_name, roll_no, monthly_fee })),
+    // Everyone who still owes, biggest amount first (the home page scrolls).
+    unpaid: owing
+      .sort((a, b) => b.fee.pending - a.fee.pending)
+      .map(({ s, fee }) => ({ id: s.id, name: s.name, class_name: s.class_name, roll_no: s.roll_no, monthly_fee: s.monthly_fee, created_at: s.created_at, pending: fee.pending, status: fee.status })),
     recentPayments: recent,
     today:
       todayRows && isValidYmd(today)

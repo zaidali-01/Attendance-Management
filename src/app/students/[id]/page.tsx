@@ -1,20 +1,25 @@
 "use client";
 
-import { ArrowLeft, Banknote, CalendarCheck, ChevronLeft, ChevronRight, FileText, Pencil, ReceiptText, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, FileText, KeyRound, Pencil, ReceiptText, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { MonthCalendar, StatusButtons, StatusLegend } from "@/components/attendance-ui";
+import { FeeMonths } from "@/components/fee-months";
 import { PayModal, type PayTarget } from "@/components/pay-modal";
+import { ReportViewer } from "@/components/report-viewer";
 import { StudentForm } from "@/components/student-form";
+import { AddUserModal, ResetPasswordModal } from "@/components/users-card";
 import { useToast } from "@/components/toast";
-import { Alert, ClassBadge, ConfirmDialog, Loading, Modal, Segmented, Spinner, Toggle } from "@/components/ui";
+import { Alert, ClassBadge, ConfirmDialog, Loading, Modal, MonthPicker, Segmented, Spinner, Toggle } from "@/components/ui";
+import type { MonthlyReport } from "@/lib/academics";
 import { sumRows, weeklyRows } from "@/lib/attendance";
 import { api, errorMessage } from "@/lib/client";
-import { currentMonth, dueDate, formatDate, formatDay, joinedBy, monthEndOf, monthKey, monthStartOf, MONTHS, money, todayYmd } from "@/lib/format";
+import { monthFee } from "@/lib/fees";
+import { currentMonth, formatDate, formatDay, monthEndOf, monthKey, monthStartOf, MONTHS, money, todayYmd } from "@/lib/format";
 import { DEFAULT_SETTINGS, METHOD_LABEL, type DayMark, type DayStatus, type Payment, type Settings, type StudentDetail, type WeeklyRecord } from "@/lib/types";
 
-type Tab = "fees" | "attendance";
+type Tab = "fees" | "attendance" | "academics" | "login";
 
 export default function StudentPage() {
   return (
@@ -32,7 +37,10 @@ function StudentView() {
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(params.get("tab") === "attendance" ? "attendance" : "fees");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = params.get("tab");
+    return t === "attendance" || t === "academics" || t === "login" ? t : "fees";
+  });
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,6 +58,7 @@ function StudentView() {
   if (!student) return <Loading />;
 
   const thisMonthPaid = student.payments.find((p) => p.year === now.year && p.month === now.month);
+  const thisMonthFee = monthFee(student, thisMonthPaid ?? null, now.year, now.month);
 
   async function setForm(v: boolean) {
     setStudent((s) => (s ? { ...s, admission_form: v } : s));
@@ -111,8 +120,9 @@ function StudentView() {
           <div className="px-5 py-3 text-sm">
             <div className="text-xs font-semibold tracking-wide text-emerald-900/50 uppercase">{MONTHS[now.month - 1]} fee</div>
             {thisMonthPaid ? (
-              <div className="font-semibold text-emerald-700">
+              <div className={`font-semibold ${thisMonthFee.pending ? "text-orange-700" : "text-emerald-700"}`}>
                 Paid {money(thisMonthPaid.amount)} · {METHOD_LABEL[thisMonthPaid.method]}
+                {thisMonthFee.pending > 0 && <span className="block text-xs">{money(thisMonthFee.pending)} still pending</span>}
               </div>
             ) : (
               <div className="font-semibold text-amber-700">Not paid yet</div>
@@ -135,16 +145,21 @@ function StudentView() {
         options={[
           { value: "fees", label: "Monthly fees" },
           { value: "attendance", label: "Attendance" },
+          { value: "academics", label: "Academics" },
+          { value: "login", label: "Login" },
         ]}
       />
 
-      {tab === "fees" ? <FeesTab student={student} settings={settings} reload={load} /> : <AttendanceTab student={student} reload={load} />}
+      {tab === "fees" && <FeesTab student={student} settings={settings} reload={load} />}
+      {tab === "attendance" && <AttendanceTab student={student} reload={load} />}
+      {tab === "academics" && <AcademicsTab student={student} />}
+      {tab === "login" && <LoginTab student={student} reload={load} />}
 
       <Modal open={editing} title="Edit student" onClose={() => setEditing(false)}>
         {editing && (
           <StudentForm
             student={student}
-            challanFee={settings.challanFee}
+            settings={settings}
             onCancel={() => setEditing(false)}
             onSaved={() => {
               toast("success", "Student saved");
@@ -172,6 +187,7 @@ function StudentView() {
 
 function FeesTab({ student, settings, reload }: { student: StudentDetail; settings: Settings; reload: () => void }) {
   const toast = useToast();
+  const router = useRouter();
   const [now] = useState(currentMonth);
   const [today] = useState(todayYmd);
   const [year, setYear] = useState(now.year);
@@ -212,57 +228,18 @@ function FeesTab({ student, settings, reload }: { student: StudentDetail; settin
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-        {MONTHS.map((name, i) => {
-          const m = i + 1;
-          const p = student.payments.find((x) => x.year === year && x.month === m) ?? null;
-          const future = year * 12 + m > now.year * 12 + now.month;
-          const before = !p && !joinedBy(student.created_at, year, m);
-          const overdue = !p && !future && !before && today > dueDate(year, m, settings.dueDay);
-          const state = p ? "Paid" : overdue ? "Overdue" : future ? "Upcoming" : before ? "Before joining" : "Unpaid";
-          const tone = p
-            ? "border-emerald-200 bg-emerald-50/70"
-            : overdue
-              ? "border-red-200 bg-red-50/40"
-              : future || before
-                ? "border-dashed border-emerald-900/15 bg-white"
-                : "border-amber-200 bg-amber-50/40";
-          const stateTone = p ? "text-emerald-700" : overdue ? "text-red-600" : future || before ? "text-emerald-900/35" : "text-amber-700";
-          return (
-            <div key={name} className={`group relative rounded-xl border transition hover:shadow-sm ${tone}`}>
-              <button type="button" className="w-full p-3 text-left" onClick={() => setPay({ student, year, month: m, payment: p })}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-emerald-950">{name}</span>
-                  <span className={`text-[10px] font-bold tracking-wide uppercase ${stateTone}`}>{state}</span>
-                </div>
-                <div className="mt-1 h-8 text-xs text-emerald-900/60">
-                  {p ? (
-                    <>
-                      <div className="flex items-center gap-1 font-semibold text-emerald-950 tabular-nums">
-                        {money(p.amount)} {p.method === "cash" ? <Banknote className="h-3 w-3" /> : <Smartphone className="h-3 w-3" />}
-                        {METHOD_LABEL[p.method]}
-                      </div>
-                      <div>on {formatDate(p.paid_on)}</div>
-                    </>
-                  ) : (
-                    <div>Due {formatDate(dueDate(year, m, settings.dueDay))}</div>
-                  )}
-                </div>
-              </button>
-              <div className="absolute right-2 bottom-2 flex gap-0.5">
-                {p ? (
-                  <button className="rounded-md p-1 text-red-500 hover:bg-red-50" title="Mark unpaid" onClick={() => setUndo(p)}>
-                    <Undo2 className="h-3.5 w-3.5" />
-                  </button>
-                ) : (
-                  <Link href={`/challans?student=${student.id}&month=${monthKey(year, m)}`} className="rounded-md p-1 text-emerald-700 hover:bg-emerald-100" title="Fee challan">
-                    <ReceiptText className="h-3.5 w-3.5" />
-                  </Link>
-                )}
-              </div>
-            </div>
-          );
-        })}
+      <div className="mt-4">
+        <FeeMonths
+          student={student}
+          payments={student.payments}
+          year={year}
+          settings={settings}
+          today={today}
+          now={now}
+          onPick={(m, p) => setPay({ student, year, month: m, payment: p })}
+          onUndo={setUndo}
+          onChallan={(m) => router.push(`/challans?student=${student.id}&month=${monthKey(year, m)}`)}
+        />
       </div>
 
       <PayModal
@@ -448,5 +425,128 @@ function AttendanceTab({ student, reload }: { student: StudentDetail; reload: ()
         onClose={() => setRemoving(null)}
       />
     </div>
+  );
+}
+
+/** The student's monthly progress report, month by month. */
+function AcademicsTab({ student }: { student: StudentDetail }) {
+  const [{ year, month }, setMonth] = useState(currentMonth);
+  const [data, setData] = useState<{ key: string; report: MonthlyReport } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = `${year}-${month}`;
+
+  useEffect(() => {
+    api<MonthlyReport>(`/api/reports/monthly?studentId=${student.id}&year=${year}&month=${month}`).then(
+      (report) => setData({ key: `${year}-${month}`, report }),
+      (e) => setError(errorMessage(e)),
+    );
+  }, [student.id, year, month]);
+
+  const report = data?.key === key ? data.report : null;
+  if (error) return <Alert kind="error">{error}</Alert>;
+  return (
+    <div>
+      {student.subjects.length === 0 && (
+        <div className="mb-4">
+          <Alert kind="warning">No subjects selected yet. Use Edit (top right) to choose this student&apos;s subjects.</Alert>
+        </div>
+      )}
+      {!report ? (
+        <Loading />
+      ) : (
+        <ReportViewer
+          key={key}
+          reports={[report]}
+          extra={
+            <>
+              <MonthPicker year={year} month={month} onChange={(y, m) => setMonth({ year: y, month: m })} />
+              <Link href={`/academics?tab=progress&class=${student.class_name}&month=${monthKey(year, month)}`} className="btn-secondary px-3 py-2 text-xs">
+                <Pencil className="h-3.5 w-3.5" /> Edit progress
+              </Link>
+            </>
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** The student's login: who signs in as this student, reset password, remove — or create one. */
+function LoginTab({ student, reload }: { student: StudentDetail; reload: () => void }) {
+  const toast = useToast();
+  const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const login = student.login;
+
+  async function remove() {
+    if (!login) return;
+    setBusy(true);
+    try {
+      await api(`/api/users/${login.id}`, { method: "DELETE" });
+      toast("success", "Login removed");
+      setRemoving(false);
+      reload();
+    } catch (e) {
+      toast("error", errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card max-w-xl p-5 sm:p-6">
+      <h2 className="flex items-center gap-2 font-semibold text-emerald-950">
+        <KeyRound className="h-5 w-5 text-emerald-600" /> Student login
+      </h2>
+      <p className="mt-1 text-sm text-emerald-900/60">With a login, {student.name} can see their own progress, attendance and fees.</p>
+      {login ? (
+        <>
+          <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm">
+            <dt className="text-emerald-900/60">Username</dt>
+            <dd className="font-mono font-semibold text-emerald-950">{login.username}</dd>
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button className="btn-secondary" onClick={() => setResetting(true)}>
+              <KeyRound className="h-4 w-4" /> Reset password
+            </button>
+            <button className="btn-ghost text-red-600 hover:bg-red-50" onClick={() => setRemoving(true)}>
+              <Trash2 className="h-4 w-4" /> Remove login
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="mt-4 rounded-xl border border-dashed border-emerald-900/20 px-4 py-5 text-center">
+          <p className="text-sm text-emerald-900/65">No login yet.</p>
+          <button className="btn-primary mt-3" onClick={() => setCreating(true)}>
+            <KeyRound className="h-4 w-4" /> Create login
+          </button>
+          <p className="mt-2 text-xs text-emerald-900/50">You can also create logins in Settings → Users.</p>
+        </div>
+      )}
+      <p className="mt-4 text-xs text-emerald-900/50">The login is deleted automatically when the student is deleted.</p>
+      {creating && (
+        <AddUserModal
+          student={student}
+          onClose={() => setCreating(false)}
+          onAdded={(name) => {
+            toast("success", `${name} can now sign in`);
+            setCreating(false);
+            reload();
+          }}
+        />
+      )}
+      {resetting && login && <ResetPasswordModal user={login} onClose={() => setResetting(false)} />}
+      <ConfirmDialog
+        open={removing}
+        title="Remove login?"
+        message={<>{student.name} will no longer be able to sign in. Their records are not affected.</>}
+        confirmLabel="Remove login"
+        busy={busy}
+        onConfirm={remove}
+        onClose={() => setRemoving(false)}
+      />
+    </section>
   );
 }

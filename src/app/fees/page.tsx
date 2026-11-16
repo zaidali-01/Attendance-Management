@@ -8,10 +8,11 @@ import { PayModal, type PayTarget } from "@/components/pay-modal";
 import { useToast } from "@/components/toast";
 import { Alert, ClassBadge, ConfirmDialog, EmptyState, FeeBadge, Loading, MonthPicker, PageHeader, Segmented, StatCard } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client";
-import { currentMonth, dueDate, joinedBy, formatDate, money, monthKey, MONTHS, parseMonthKey, todayYmd } from "@/lib/format";
+import { owes } from "@/lib/fees";
+import { currentMonth, dueDate, formatDate, money, monthKey, MONTHS, parseMonthKey, todayYmd } from "@/lib/format";
 import { CLASSES, DEFAULT_SETTINGS, type Payment, type Settings, type StudentWithPayment } from "@/lib/types";
 
-type Status = "all" | "unpaid" | "paid";
+type Status = "all" | "unpaid" | "paid" | "recent";
 type ClassFilter = "all" | (typeof CLASSES)[number];
 
 export default function FeesPage() {
@@ -30,7 +31,10 @@ function FeesView() {
   const [data, setData] = useState<{ key: string; rows: StudentWithPayment[] } | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<Status>(params.get("status") === "unpaid" ? "unpaid" : params.get("status") === "paid" ? "paid" : "all");
+  const [status, setStatus] = useState<Status>(() => {
+    const s = params.get("status");
+    return s === "unpaid" || s === "paid" || s === "recent" ? s : "all";
+  });
   const [cls, setCls] = useState<ClassFilter>("all");
   const [query, setQuery] = useState("");
   const [pay, setPay] = useState<PayTarget | null>(null);
@@ -54,28 +58,37 @@ function FeesView() {
   const overdue = today > due;
 
   const stats = useMemo(() => {
-    const list = rows ?? [];
-    const paid = list.filter((s) => s.payment);
+    const list = (rows ?? []).filter((s) => s.fee && s.fee.status !== "not-joined");
+    const payments = list.flatMap((s) => (s.payment ? [s.payment] : []));
     const sum = (ps: Payment[]) => ps.reduce((a, p) => a + p.amount, 0);
-    const payments = paid.map((s) => s.payment!);
+    const expected = list.reduce((a, s) => a + (s.fee?.due ?? 0), 0);
+    const collected = sum(payments);
     return {
       total: list.length,
-      paid: paid.length,
-      collected: sum(payments),
+      paid: list.filter((s) => s.fee?.status === "paid").length,
+      owing: list.filter((s) => owes(s.fee)).length,
+      payments: payments.length,
+      expected,
+      collected,
       online: sum(payments.filter((p) => p.method === "online")),
       cash: sum(payments.filter((p) => p.method === "cash")),
-      outstanding: list.filter((s) => !s.payment).reduce((a, s) => a + s.monthly_fee, 0),
+      pending: list.reduce((a, s) => a + (s.fee?.pending ?? 0), 0),
+      pct: expected ? Math.min(100, Math.round((collected / expected) * 100)) : 0,
     };
   }, [rows]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (rows ?? []).filter(
+    const list = (rows ?? []).filter(
       (s) =>
         (cls === "all" || s.class_name === cls) &&
-        (status === "all" || (status === "paid") === !!s.payment) &&
+        (status === "all" ||
+          (status === "unpaid" ? owes(s.fee) : status === "paid" ? s.fee?.status === "paid" : !!s.payment)) &&
         (!q || s.name.toLowerCase().includes(q) || (s.roll_no ?? "").toLowerCase().includes(q)),
     );
+    // Recent payments: everyone who paid this month (fully or partly), newest payment first.
+    if (status === "recent") list.sort((a, b) => b.payment!.paid_on.localeCompare(a.payment!.paid_on) || b.payment!.id - a.payment!.id);
+    return list;
   }, [rows, query, cls, status]);
 
   async function doUndo() {
@@ -97,8 +110,11 @@ function FeesView() {
   const actions = (s: StudentWithPayment) =>
     s.payment ? (
       <>
-        <button className="btn-ghost px-2 py-1.5 text-xs" onClick={() => setPay({ student: s, year, month, payment: s.payment })}>
-          <Pencil className="h-3.5 w-3.5" /> Edit
+        <button
+          className={s.fee?.status === "partial" ? "btn-primary px-3 py-1.5 text-xs" : "btn-ghost px-2 py-1.5 text-xs"}
+          onClick={() => setPay({ student: s, year, month, payment: s.payment })}
+        >
+          <Pencil className="h-3.5 w-3.5" /> {s.fee?.status === "partial" ? "Update" : "Edit"}
         </button>
         <button className="btn-ghost px-2 py-1.5 text-xs text-red-600 hover:bg-red-50" onClick={() => setUndo({ payment: s.payment!, name: s.name })}>
           <Undo2 className="h-3.5 w-3.5" /> Undo
@@ -115,6 +131,25 @@ function FeesView() {
       </>
     );
 
+  /** Due fee with what was paid and what is still pending. */
+  const dueCell = (s: StudentWithPayment) => {
+    const f = s.fee;
+    if (!f || f.status === "not-joined") return <span className="text-emerald-900/40">—</span>;
+    if (!s.monthly_fee && !s.payment) return <span className="text-amber-700">Not set</span>;
+    return (
+      <div className="leading-tight">
+        <div className="font-semibold text-emerald-950 tabular-nums">{money(f.due)}</div>
+        {s.payment && (
+          <div className="text-[11px] text-emerald-900/55 tabular-nums">
+            paid {money(f.paid)}
+            {f.pending > 0 && <span className="font-semibold text-orange-700"> · {money(f.pending)} pending</span>}
+            {s.payment.adjusted && <span title="This month's fee was set to the amount paid"> · adjusted</span>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div>
       <PageHeader
@@ -129,10 +164,25 @@ function FeesView() {
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <StatCard label="Paid" value={`${stats.paid} / ${stats.total}`} icon={<CheckCircle2 className="h-5 w-5" />} hint={`${stats.total - stats.paid} unpaid`} />
+            <StatCard label="Fully paid" value={`${stats.paid} / ${stats.total}`} icon={<CheckCircle2 className="h-5 w-5" />} hint={`${stats.owing} still owe`} />
             <StatCard label="Collected" value={money(stats.collected)} tone="sky" icon={<Wallet className="h-5 w-5" />} />
             <StatCard label="Paid online" value={money(stats.online)} tone="violet" icon={<Smartphone className="h-5 w-5" />} hint={`Cash ${money(stats.cash)}`} />
-            <StatCard label="Outstanding" value={money(stats.outstanding)} tone={stats.outstanding ? "amber" : "emerald"} icon={<Banknote className="h-5 w-5" />} hint="Own fees of unpaid students" />
+            <StatCard label="Pending" value={money(stats.pending)} tone={stats.pending ? "amber" : "emerald"} icon={<Banknote className="h-5 w-5" />} hint="Still owed this month" />
+          </div>
+
+          <div className="card mb-4 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold text-emerald-950">Collection progress</h3>
+              <span className="text-sm text-emerald-900/60">
+                {money(stats.collected)} of {money(stats.expected)} expected
+              </span>
+            </div>
+            <div className="mt-3 h-3 overflow-hidden rounded-full bg-emerald-900/5">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-700 transition-all" style={{ width: `${stats.pct}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-emerald-900/55">
+              {stats.pct}% collected. Expected = each student&apos;s fee for {MONTHS[month - 1]} (or the adjusted amount when a payment was adjusted).
+            </p>
           </div>
 
           <div className="card mb-4 space-y-3 p-4">
@@ -147,8 +197,9 @@ function FeesView() {
                 onChange={setStatus}
                 options={[
                   { value: "all", label: "All" },
-                  { value: "unpaid", label: `Unpaid (${stats.total - stats.paid})` },
+                  { value: "unpaid", label: `Unpaid / pending (${stats.owing})` },
                   { value: "paid", label: `Paid (${stats.paid})` },
+                  { value: "recent", label: `Recent payments (${stats.payments})` },
                 ]}
               />
               <Segmented
@@ -163,7 +214,7 @@ function FeesView() {
           <div className="card overflow-hidden">
             {shown.length === 0 ? (
               <EmptyState icon={<CircleDashed className="h-10 w-10" />} title={rows.length ? "Nothing here" : "No students yet"}>
-                {rows.length ? (status === "unpaid" ? "Everyone in this view has paid." : "Try another filter.") : <Link href="/students?add=1" className="text-emerald-700 underline">Add a student</Link>}
+                {rows.length ? (status === "unpaid" ? "Nobody in this view owes anything." : status === "recent" ? "No payments recorded for this month yet." : "Try another filter.") : <Link href="/students?add=1" className="text-emerald-700 underline">Add a student</Link>}
               </EmptyState>
             ) : (
               <>
@@ -173,7 +224,7 @@ function FeesView() {
                       <tr>
                         <th className="px-4 py-3">Student</th>
                         <th className="px-4 py-3">Class</th>
-                        <th className="px-4 py-3 text-right">Fee</th>
+                        <th className="px-4 py-3">Due fee</th>
                         <th className="px-4 py-3">Status</th>
                         <th className="px-4 py-3">Payment</th>
                         <th className="px-4 py-3" />
@@ -191,14 +242,14 @@ function FeesView() {
                           <td className="px-4 py-3">
                             <ClassBadge className={s.class_name} short />
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums">{s.monthly_fee ? money(s.monthly_fee) : <span className="text-amber-700">Not set</span>}</td>
+                          <td className="px-4 py-3">{dueCell(s)}</td>
                           <td className="px-4 py-3">
-                            <FeeBadge payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
+                            <FeeBadge fee={s.fee} payment={s.payment} overdue={overdue} />
                           </td>
                           <td className="px-4 py-3 text-xs text-emerald-900/65">
                             {s.payment ? (
                               <>
-                                <span className="font-semibold text-emerald-950 tabular-nums">{money(s.payment.amount)}</span> on {formatDate(s.payment.paid_on)}
+                                {formatDate(s.payment.paid_on)}
                                 {s.payment.note && <div className="max-w-48 truncate italic">{s.payment.note}</div>}
                               </>
                             ) : (
@@ -206,7 +257,7 @@ function FeesView() {
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex justify-end gap-1">{actions(s)}</div>
+                            <div className="flex justify-end gap-1">{s.fee?.status !== "not-joined" && actions(s)}</div>
                           </td>
                         </tr>
                       ))}
@@ -222,17 +273,14 @@ function FeesView() {
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-emerald-900/60">
                             <ClassBadge className={s.class_name} />
                             {s.roll_no && <span>Roll {s.roll_no}</span>}
-                            <span>· {s.monthly_fee ? money(s.monthly_fee) : "fee not set"}</span>
                           </div>
                         </Link>
-                        <FeeBadge payment={s.payment} overdue={overdue && joinedBy(s.created_at, year, month)} />
+                        <FeeBadge fee={s.fee} payment={s.payment} overdue={overdue} />
                       </div>
-                      {s.payment && (
-                        <div className="mt-2 text-xs text-emerald-900/65">
-                          {money(s.payment.amount)} on {formatDate(s.payment.paid_on)}
-                        </div>
-                      )}
-                      <div className="mt-2 flex justify-end gap-1">{actions(s)}</div>
+                      <div className="mt-2 flex items-end justify-between gap-2">
+                        <div className="text-xs">{dueCell(s)}</div>
+                        <div className="flex gap-1">{s.fee?.status !== "not-joined" && actions(s)}</div>
+                      </div>
                     </li>
                   ))}
                 </ul>

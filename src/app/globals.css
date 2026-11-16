@@ -100,3 +100,18 @@ body {
     break-after: auto;
   }
 }
+
+@media print {
+  /* Monthly reports: one student per A4 page. */
+  .report-sheet {
+    max-width: none !important;
+    break-after: page;
+    /* A little smaller on paper so a full set of subjects fits one A4 page,
+       and exactly one page tall so the letterhead footer sits at the bottom. */
+    zoom: 0.9;
+    min-height: calc(277mm / 0.9 - 2mm) !important;
+  }
+  .report-sheet:last-child {
+    break-after: auto;
+  }
+}

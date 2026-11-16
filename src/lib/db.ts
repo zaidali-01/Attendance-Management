@@ -4,7 +4,7 @@ import { hashPassword } from "./password";
 
 const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
 
-type Sql = ReturnType<typeof postgres>;
+export type Sql = ReturnType<typeof postgres>;
 
 const globalForDb = globalThis as unknown as { __sql?: Sql; __schema?: Promise<void> };
 
@@ -105,6 +105,73 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Subjects each student studies (from the fixed list in lib/academics.ts).
+ALTER TABLE students ADD COLUMN IF NOT EXISTS subjects TEXT[] NOT NULL DEFAULT '{}';
+
+-- adjusted = that month's fee was changed to the amount paid (nothing pending, no extra).
+ALTER TABLE fee_payments ADD COLUMN IF NOT EXISTS adjusted BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Student logins (created by an admin in Settings > Users) are linked to their student and removed with them.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS student_id INT REFERENCES students(id) ON DELETE CASCADE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS users_student_unique ON users (student_id) WHERE student_id IS NOT NULL;
+
+-- Tests for a class in one subject; marks per student.
+CREATE TABLE IF NOT EXISTS tests (
+  id          SERIAL PRIMARY KEY,
+  class_name  TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  test_date   DATE NOT NULL,
+  total_marks NUMERIC(6,2) NOT NULL CHECK (total_marks > 0),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tests_class_date ON tests (class_name, test_date);
+
+CREATE TABLE IF NOT EXISTS test_marks (
+  test_id    INT NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  marks      NUMERIC(6,2),
+  absent     BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (test_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS test_marks_student ON test_marks (student_id);
+
+-- Monthly performance (1 = Very Bad … 5 = Excellent) and comment per subject.
+CREATE TABLE IF NOT EXISTS subject_progress (
+  student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  year       INT NOT NULL,
+  month      INT NOT NULL CHECK (month BETWEEN 1 AND 12),
+  subject    TEXT NOT NULL,
+  rating     SMALLINT CHECK (rating BETWEEN 1 AND 5),
+  comment    TEXT,
+  PRIMARY KEY (student_id, year, month, subject)
+);
+
+-- Which teacher (an employee in the Employee Attendance Portal) teaches each subject of a class.
+CREATE TABLE IF NOT EXISTS subject_teachers (
+  class_name   TEXT NOT NULL,
+  subject      TEXT NOT NULL,
+  teacher_id   INT NOT NULL,
+  teacher_name TEXT NOT NULL,
+  PRIMARY KEY (class_name, subject)
+);
+CREATE INDEX IF NOT EXISTS subject_teachers_teacher ON subject_teachers (teacher_id);
+
+-- Monthly behaviour by the coordinator, plus optional punctuality/regularity ratings
+-- (when empty they are worked out from attendance).
+CREATE TABLE IF NOT EXISTS monthly_reviews (
+  student_id         INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  year               INT NOT NULL,
+  month              INT NOT NULL CHECK (month BETWEEN 1 AND 12),
+  behavior_rating    SMALLINT CHECK (behavior_rating BETWEEN 1 AND 5),
+  behavior_comment   TEXT,
+  punctuality_rating SMALLINT CHECK (punctuality_rating BETWEEN 1 AND 5),
+  regularity_rating  SMALLINT CHECK (regularity_rating BETWEEN 1 AND 5),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, year, month)
+);
 `;
 
 /**
@@ -156,7 +223,7 @@ async function ensureSchema(sql: Sql) {
 
   await importLegacyData(sql);
 
-  const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from users`;
+  const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from users where student_id is null`;
   if (count === 0) {
     const admin = initialAdmin();
     await sql`
