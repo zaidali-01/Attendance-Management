@@ -3,6 +3,16 @@ import { isId, HttpError } from "./api";
 import { isRating, type Rating, type SubjectSheet, type Test, type TestDetail } from "./academics";
 import type { Sql } from "./db";
 import { monthEndOf, monthStartOf } from "./format";
+import { cleanComment } from "./rich-text";
+
+/** A formatted comment from a request, cleaned for saving (null when empty). */
+export function commentField(value: unknown, label = "Comment"): string | null {
+  try {
+    return cleanComment(value, label);
+  } catch (e) {
+    throw new HttpError(400, (e as Error).message);
+  }
+}
 
 const rollOrder = "nullif(regexp_replace(roll_no, '\\D', '', 'g'), '')::bigint nulls last, name";
 
@@ -103,7 +113,7 @@ export async function saveSubjectRatings(sql: Sql, cls: string, subject: string,
     if (!e || !isId(e.studentId) || !allowed.has(e.studentId)) throw new HttpError(400, "A student is not in this class or subject");
     if (e.rating != null && e.rating !== "" && !isRating(e.rating)) throw new HttpError(400, "Ratings must be from 1 (Very Bad) to 5 (Excellent)");
     const rating = isRating(e.rating) ? e.rating : null;
-    const comment = typeof e.comment === "string" && e.comment.trim() ? e.comment.trim().slice(0, 300) : null;
+    const comment = commentField(e.comment);
     if (rating == null && !comment) empty.push(e.studentId);
     else keep.push({ student_id: e.studentId, year, month, subject, rating, comment });
   }

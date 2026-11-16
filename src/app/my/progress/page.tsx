@@ -5,11 +5,13 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Collapsible } from "@/components/collapsible";
 import { Face, RatingScale } from "@/components/rating-ui";
+import { RichText } from "@/components/rich-text";
 import { Alert, Loading, MonthPicker, PageHeader, Segmented } from "@/components/ui";
 import { useUser } from "@/components/user-context";
 import { RATING_COLOR, RATING_LABEL, shownRating, testPct, type MonthlyReport, type Rating } from "@/lib/academics";
 import { api, errorMessage } from "@/lib/client";
 import { currentMonth, formatDate, MONTHS } from "@/lib/format";
+import { richPreview } from "@/lib/rich-text";
 
 /** A student's own monthly progress (Academics, Punctuality, Behaviour) and test scores. The printable report is for staff only. */
 export default function MyProgressPage() {
@@ -133,7 +135,7 @@ function ProgressView({ r }: { r: MonthlyReport }) {
                       <span className="text-xs text-emerald-900/40">Not rated yet</span>
                     )}
                   </div>
-                  {s.comment && <p className="mt-2 rounded-xl bg-emerald-50/70 px-3 py-2 text-sm text-emerald-900/80 italic">“{s.comment}”</p>}
+                  {s.comment && <RichText html={s.comment} className="mt-2 rounded-xl bg-emerald-50/70 px-3 py-2 text-sm text-emerald-900/85" />}
                 </div>
               ))}
             </div>
@@ -184,14 +186,18 @@ function ProgressView({ r }: { r: MonthlyReport }) {
       <Collapsible
         icon={<Smile className="h-5 w-5" />}
         title="3 · Behaviour"
-        summary={r.behavior.rating ? `${RATING_LABEL[r.behavior.rating]}${r.behavior.comment ? ` — “${r.behavior.comment}”` : ""}` : "Not added yet"}
+        summary={r.behavior.rating ? `${RATING_LABEL[r.behavior.rating]}${r.behavior.comment ? ` — “${richPreview(r.behavior.comment)}”` : ""}` : "Not added yet"}
       >
         <div className="p-5">
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
             <RatingScale value={r.behavior.rating} size={34} />
             <div className="flex-1 text-center sm:text-left">
               <div className="text-xs font-semibold tracking-wide text-emerald-900/55 uppercase">Coordinator&apos;s comment</div>
-              <p className="mt-1 text-base text-emerald-950">{r.behavior.comment ?? (r.behavior.rating ? "—" : "Not added yet.")}</p>
+              {r.behavior.comment ? (
+                <RichText html={r.behavior.comment} className="mt-1 text-base text-emerald-950" />
+              ) : (
+                <p className="mt-1 text-base text-emerald-950">{r.behavior.rating ? "—" : "Not added yet."}</p>
+              )}
             </div>
           </div>
         </div>

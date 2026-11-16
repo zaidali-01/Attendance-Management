@@ -1,6 +1,7 @@
 import { handle, HttpError, isId, parseMonth, readJson } from "@/lib/api";
 import { requireStaff } from "@/lib/auth";
 import { autoRatings, isRating, isSubject, type ProgressSheet, type Rating } from "@/lib/academics";
+import { commentField } from "@/lib/academics-server";
 import { tally } from "@/lib/attendance";
 import { getDb } from "@/lib/db";
 import { monthEndOf, monthStartOf } from "@/lib/format";
@@ -46,7 +47,6 @@ export const GET = handle(async (req: Request) => {
   return Response.json(res);
 });
 
-const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const rating = (v: unknown, label: string): Rating | null => {
   if (v === null || v === undefined || v === "") return null;
   if (!isRating(v)) throw new HttpError(400, `${label} must be from 1 (Very Bad) to 5 (Excellent)`);
@@ -70,12 +70,12 @@ export const PUT = handle(async (req: Request) => {
   if (subjects.length > 30) throw new HttpError(400, "Too many subjects");
   const rows = subjects.map((s) => {
     if (!s || !isSubject(s.subject)) throw new HttpError(400, "Unknown subject");
-    return { student_id: studentId, year, month, subject: s.subject, rating: rating(s.rating, s.subject), comment: text(s.comment, 300) };
+    return { student_id: studentId, year, month, subject: s.subject, rating: rating(s.rating, s.subject), comment: commentField(s.comment, `${s.subject} comment`) };
   });
   const r = body.review ?? {};
   const review = {
     behavior_rating: rating(r.behavior_rating, "Behaviour"),
-    behavior_comment: text(r.behavior_comment, 300),
+    behavior_comment: commentField(r.behavior_comment, "Behaviour comment"),
   };
 
   const sql = await getDb();

@@ -6,6 +6,7 @@ import { shownRating, testPct, type MonthlyReport } from "@/lib/academics";
 import { formatDate, MONTHS } from "@/lib/format";
 import { classShort } from "@/lib/types";
 import { Face, RatingBadge, RatingScale } from "./rating-ui";
+import { RichText } from "./rich-text";
 
 const GREEN = "#8DB255";
 
@@ -189,7 +190,7 @@ export const ReportSheet = forwardRef<HTMLDivElement, { report: MonthlyReport; i
                     <td className={cell}>
                       <RatingScale value={s.rating} size={18} labels="selected" />
                     </td>
-                    <td className={`${cell} text-[12.5px]`}>{s.comment ?? <span className="text-emerald-900/35">—</span>}</td>
+                    <td className={`${cell} text-[12.5px]`}>{s.comment ? <RichText html={s.comment} /> : <span className="text-emerald-900/35">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -297,7 +298,9 @@ export const ReportSheet = forwardRef<HTMLDivElement, { report: MonthlyReport; i
             <RatingScale value={report.behavior.rating} size={22} labels="selected" />
             <div>
               <div className="text-[11px] font-semibold tracking-wide text-emerald-900/55 uppercase">Coordinator&apos;s comments</div>
-              <div className="text-[14px] font-medium">{report.behavior.comment ?? <span className="text-emerald-900/35">—</span>}</div>
+              <div className="text-[14px] font-medium">
+                {report.behavior.comment ? <RichText html={report.behavior.comment} /> : <span className="text-emerald-900/35">—</span>}
+              </div>
             </div>
           </div>
         </div>

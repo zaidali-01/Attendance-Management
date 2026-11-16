@@ -6,8 +6,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RATING_LABEL, type ProgressSheet, type Rating } from "@/lib/academics";
 import { api, errorMessage } from "@/lib/client";
 import { MONTHS } from "@/lib/format";
+import { richPreview } from "@/lib/rich-text";
 import { classLabel, type ClassName } from "@/lib/types";
 import { Face, RatingPicker } from "../rating-ui";
+import { RichTextEditor } from "../rich-text";
 import { useToast } from "../toast";
 import { Collapsible } from "../collapsible";
 import { Alert, EmptyState, Loading, Spinner } from "../ui";
@@ -220,9 +222,9 @@ export function ProgressTab({ cls, year, month, initialStudentId }: { cls: Class
                     {student.subjects.map((sub) => {
                       const v = draft.ratings[sub] ?? { rating: null, comment: "" };
                       return (
-                        <div key={sub} className="grid items-center gap-2 px-3 py-2.5 md:grid-cols-[130px_auto_1fr]">
-                          <div className="font-medium text-emerald-950">{sub}</div>
-                          <div className="flex items-center gap-2">
+                        <div key={sub} className="grid items-start gap-2 px-3 py-2.5 md:grid-cols-[130px_auto_1fr]">
+                          <div className="font-medium text-emerald-950 md:pt-2">{sub}</div>
+                          <div className="flex items-center gap-2 md:pt-1">
                             <RatingPicker
                               value={v.rating}
                               size={28}
@@ -230,12 +232,12 @@ export function ProgressTab({ cls, year, month, initialStudentId }: { cls: Class
                             />
                             <span className="w-16 text-xs text-emerald-900/55">{v.rating ? RATING_LABEL[v.rating] : ""}</span>
                           </div>
-                          <input
-                            className="input py-2"
+                          <RichTextEditor
+                            size="sm"
+                            label={`${sub} comment`}
                             placeholder="Comment (e.g. Good student, needs to be serious)"
-                            maxLength={300}
                             value={v.comment}
-                            onChange={(e) => update((d) => ({ ...d, ratings: { ...d.ratings, [sub]: { ...v, comment: e.target.value } } }))}
+                            onChange={(html) => update((d) => ({ ...d, ratings: { ...d.ratings, [sub]: { ...(d.ratings[sub] ?? v), comment: html } } }))}
                           />
                         </div>
                       );
@@ -299,22 +301,21 @@ export function ProgressTab({ cls, year, month, initialStudentId }: { cls: Class
               title="Behaviour (coordinator)"
               summary={
                 draft.behavior_rating
-                  ? `${RATING_LABEL[draft.behavior_rating]}${draft.behavior_comment ? ` — “${draft.behavior_comment}”` : ""}`
+                  ? `${RATING_LABEL[draft.behavior_rating]}${draft.behavior_comment ? ` — “${richPreview(draft.behavior_comment)}”` : ""}`
                   : "Not rated yet"
               }
             >
               <div className="p-3">
-                <div className="grid items-center gap-3 md:grid-cols-[auto_1fr]">
-                  <div className="flex items-center gap-2">
+                <div className="grid items-start gap-3 md:grid-cols-[auto_1fr]">
+                  <div className="flex items-center gap-2 md:pt-1">
                     <RatingPicker value={draft.behavior_rating} size={32} onChange={(r) => update((d) => ({ ...d, behavior_rating: r }))} />
                     <span className="w-16 text-xs text-emerald-900/55">{draft.behavior_rating ? RATING_LABEL[draft.behavior_rating] : ""}</span>
                   </div>
-                  <input
-                    className="input"
+                  <RichTextEditor
+                    label="Behaviour comment"
                     placeholder="Comment (e.g. Respectful and attentive in class)"
-                    maxLength={300}
                     value={draft.behavior_comment}
-                    onChange={(e) => update((d) => ({ ...d, behavior_comment: e.target.value }))}
+                    onChange={(html) => update((d) => ({ ...d, behavior_comment: html }))}
                   />
                 </div>
               </div>
