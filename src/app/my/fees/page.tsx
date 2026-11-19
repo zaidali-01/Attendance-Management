@@ -33,6 +33,12 @@ export default function MyFeesPage() {
       ([s, st]) => {
         setStudent(s);
         setSettings(st);
+        // ?challan=2026-12 (from the home page) opens that month's challan straight away, once it is released.
+        const m = /^(\d{4})-(\d{2})$/.exec(new URLSearchParams(window.location.search).get("challan") ?? "");
+        if (m && isChallanLive(st, Number(m[1]), Number(m[2]), currentMonth())) {
+          setYear(Number(m[1]));
+          setChallanMonth(Number(m[2]));
+        }
       },
       (e) => setError(errorMessage(e)),
     );

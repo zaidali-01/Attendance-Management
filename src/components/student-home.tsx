@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RATING_LABEL, shownRating, testPct, type MonthlyReport } from "@/lib/academics";
 import { api, errorMessage } from "@/lib/client";
-import { monthFee } from "@/lib/fees";
-import { currentMonth, formatDate, MONTHS, money } from "@/lib/format";
-import { classLabel, type StudentDetail } from "@/lib/types";
+import { monthFee, owes } from "@/lib/fees";
+import { currentMonth, dueDate, formatDate, monthKey, MONTHS, money } from "@/lib/format";
+import { classLabel, isChallanLive, type Settings, type StudentDetail } from "@/lib/types";
 import { Face } from "./rating-ui";
 import { AverageFace } from "./report-sheet";
 import { Alert, Loading } from "./ui";
@@ -17,6 +17,7 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
   const [now] = useState(currentMonth);
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [report, setReport] = useState<MonthlyReport | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,10 +25,12 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
     Promise.all([
       api<StudentDetail>(`/api/students/${studentId}`),
       api<MonthlyReport>(`/api/reports/monthly?studentId=${studentId}&year=${now.year}&month=${now.month}`),
+      api<Settings>("/api/settings"),
     ]).then(
-      ([s, r]) => {
+      ([s, r, st]) => {
         setStudent(s);
         setReport(r);
+        setSettings(st);
       },
       (e) => setError(errorMessage(e)),
     );
@@ -35,10 +38,18 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
 
   if (!studentId) return <Alert kind="warning">This login is not linked to a student. Please contact the academy.</Alert>;
   if (error) return <Alert kind="error">{error}</Alert>;
-  if (!student || !report) return <Loading />;
+  if (!student || !report || !settings) return <Loading />;
 
   const payment = student.payments.find((p) => p.year === now.year && p.month === now.month) ?? null;
   const fee = monthFee(student, payment, now.year, now.month);
+  // Next month's challan, once the office releases it early (or from its 1st, when it becomes this month).
+  const next = now.month === 12 ? { year: now.year + 1, month: 1 } : { year: now.year, month: now.month + 1 };
+  const nextPayment = student.payments.find((p) => p.year === next.year && p.month === next.month) ?? null;
+  const nextFee = monthFee(student, nextPayment, next.year, next.month);
+  const nextOut = isChallanLive(settings, next.year, next.month, now) && owes(nextFee);
+  const nextName = MONTHS[next.month - 1];
+  // The card shows next month when this month is settled and next month's challan is out.
+  const showNext = nextOut && !owes(fee);
   const a = report.attendance;
   const rated = report.subjects.filter((s) => s.rating).length;
   const tests = report.subjects.flatMap((s) => s.tests.map((t) => ({ ...t, subject: s.subject }))).sort((x, y) => y.test_date.localeCompare(x.test_date));
@@ -137,31 +148,48 @@ export function StudentHome({ studentId }: { studentId: number | null }) {
           )}
         </Link>
 
-        <Link href="/my/fees" className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-md">
+        <Link
+          href={showNext ? `/my/fees?challan=${monthKey(next.year, next.month)}` : fee.status === "unpaid" || fee.status === "partial" ? `/my/fees?challan=${monthKey(now.year, now.month)}` : "/my/fees"}
+          className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-sm font-semibold text-emerald-900/70">
-              <Wallet className="h-4 w-4 text-emerald-600" /> {MONTHS[now.month - 1]} fee
+              <Wallet className="h-4 w-4 text-emerald-600" /> {showNext ? nextName : MONTHS[now.month - 1]} fee
             </span>
             <ArrowRight className="h-4 w-4 text-emerald-900/30 transition group-hover:translate-x-0.5 group-hover:text-emerald-700" />
           </div>
-          {fee.status === "paid" ? (
+          {showNext ? (
+            <>
+              <div className="mt-3 text-2xl font-bold text-amber-700">{money(nextFee.pending)} due</div>
+              <div className="mt-1 text-sm text-emerald-900/60">
+                By {formatDate(dueDate(next.year, next.month, settings.dueDay))}
+                {fee.status === "paid" && ` · ${MONTHS[now.month - 1]} paid ✓`}
+              </div>
+              <div className="mt-auto flex items-center gap-1.5 pt-3 text-sm font-semibold text-emerald-700">
+                <ReceiptText className="h-4 w-4" /> Get your {nextName} challan
+              </div>
+            </>
+          ) : fee.status === "paid" ? (
             <>
               <div className="mt-3 text-2xl font-bold text-emerald-700">Paid ✓</div>
               <div className="mt-1 text-sm text-emerald-900/60">
                 {money(fee.paid)} on {payment && formatDate(payment.paid_on)}
               </div>
             </>
-          ) : fee.status === "partial" ? (
+          ) : fee.status === "partial" || fee.status === "unpaid" ? (
             <>
-              <div className="mt-3 text-2xl font-bold text-orange-700">{money(fee.pending)} pending</div>
-              <div className="mt-1 text-sm text-emerald-900/60">{money(fee.paid)} received so far</div>
-            </>
-          ) : fee.status === "unpaid" ? (
-            <>
-              <div className="mt-3 text-2xl font-bold text-amber-700">{money(fee.due)} due</div>
+              {fee.status === "partial" ? (
+                <>
+                  <div className="mt-3 text-2xl font-bold text-orange-700">{money(fee.pending)} pending</div>
+                  <div className="mt-1 text-sm text-emerald-900/60">{money(fee.paid)} received so far</div>
+                </>
+              ) : (
+                <div className="mt-3 text-2xl font-bold text-amber-700">{money(fee.due)} due</div>
+              )}
               <div className="mt-auto flex items-center gap-1.5 pt-3 text-sm font-semibold text-emerald-700">
                 <ReceiptText className="h-4 w-4" /> Get your fee challan
               </div>
+              {nextOut && <div className="mt-1 text-xs text-emerald-900/55">{nextName} challan is also out — see My Fees.</div>}
             </>
           ) : (
             <div className="mt-3 text-sm text-emerald-900/60">Nothing due this month.</div>
