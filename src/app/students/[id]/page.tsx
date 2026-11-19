@@ -17,7 +17,7 @@ import { sumRows, weeklyRows } from "@/lib/attendance";
 import { api, errorMessage } from "@/lib/client";
 import { monthFee } from "@/lib/fees";
 import { currentMonth, formatDate, formatDay, monthEndOf, monthKey, monthStartOf, MONTHS, money, todayYmd } from "@/lib/format";
-import { DEFAULT_SETTINGS, METHOD_LABEL, type DayMark, type DayStatus, type Payment, type Settings, type StudentDetail, type WeeklyRecord } from "@/lib/types";
+import { DEFAULT_SETTINGS, isChallanLive, METHOD_LABEL, type DayMark, type DayStatus, type Payment, type Settings, type StudentDetail, type WeeklyRecord } from "@/lib/types";
 
 type Tab = "fees" | "attendance" | "academics" | "login";
 
@@ -239,6 +239,7 @@ function FeesTab({ student, settings, reload }: { student: StudentDetail; settin
           onPick={(m, p) => setPay({ student, year, month: m, payment: p })}
           onUndo={setUndo}
           onChallan={(m) => router.push(`/challans?student=${student.id}&month=${monthKey(year, m)}`)}
+          challanLive={(m) => isChallanLive(settings, year, m, now)}
         />
       </div>
 

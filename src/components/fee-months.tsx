@@ -39,10 +39,11 @@ export function FeeMonths({
         const m = i + 1;
         const p = payments.find((x) => x.year === year && x.month === m) ?? null;
         const f = monthFee(student, p, year, m);
-        const future = year * 12 + m > now.year * 12 + now.month;
+        // A future month whose challan the office has released early is due now, not "upcoming".
+        const future = year * 12 + m > now.year * 12 + now.month && !(challanLive && challanLive(m));
         const overdue = f.status === "unpaid" && !future && today > dueDate(year, m, settings.dueDay);
         const state =
-          f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : f.status === "not-joined" ? "Before joining" : overdue ? "Overdue" : future ? "Upcoming" : "Unpaid";
+          f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : f.status === "not-joined" ? "Before joining" : overdue ? "Overdue" : future ? "Upcoming" : year * 12 + m > now.year * 12 + now.month ? "Due" : "Unpaid";
         const tone =
           f.status === "paid"
             ? "border-emerald-200 bg-emerald-50/70"
