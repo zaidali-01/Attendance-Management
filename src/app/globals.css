@@ -51,6 +51,8 @@ body {
 .voucher {
   font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   color: #000;
+  /* Fixed spacing (not tied to the page's base font), so a challan is the same size on screen and on paper. */
+  --spacing: 4px;
 }
 
 /* Formatted comments (components/rich-text.tsx). */
@@ -99,17 +101,19 @@ body {
   thead {
     display: table-header-group;
   }
-  /* Challans: drop the on-screen scaling and print one sheet (two copies) per page. */
+  /* Challans: drop the on-screen scaling and print each page of challans on its own A4 page. */
   .voucher-scaler {
     transform: none !important;
     height: auto !important;
   }
-  .voucher-sheet {
+  .challan-page {
     break-after: page;
     break-inside: avoid;
     box-shadow: none !important;
+    min-height: 0 !important;
   }
-  .voucher-sheet:last-child {
+  .challan-page:last-child,
+  .challan-print > :last-child .challan-page {
     break-after: auto;
   }
 }

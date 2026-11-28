@@ -8,7 +8,7 @@ import { ChallanRelease } from "@/components/challan-release";
 import { StudentPicker } from "@/components/student-picker";
 import { useToast } from "@/components/toast";
 import { Alert, EmptyState, Loading, MonthPicker, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { FitToWidth, SHEET_WIDTH, VoucherSheet, type VoucherData } from "@/components/voucher";
+import { ChallanPage, FitToWidth, PAGE_HEIGHT, PAGE_WIDTH, toPages, type VoucherData } from "@/components/voucher";
 import { api, errorMessage } from "@/lib/client";
 import { currentMonth, dueDate, formatDate, money, monthKey, MONTHS, parseMonthKey, todayYmd } from "@/lib/format";
 import { challanFeeFor, CLASSES, classLabel, DEFAULT_SETTINGS, METHOD_LABEL, type ClassName, type Settings, type StudentWithPayment } from "@/lib/types";
@@ -36,6 +36,7 @@ function ChallansView() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [perPage, setPerPage] = useState(2);
   const copyRef = useRef<HTMLDivElement>(null);
   const key = monthKey(year, month);
 
@@ -55,6 +56,8 @@ function ChallansView() {
   const student = rows?.find((r) => r.id === studentId) ?? null;
   const classStudents = useMemo(() => (rows ?? []).filter((r) => r.class_name === cls), [rows, cls]);
   const targets = mode === "student" ? (student ? [student] : []) : classStudents;
+  const pageSize = mode === "student" ? 1 : perPage;
+  const pages = toPages(targets, pageSize);
 
   const toVoucher = (r: StudentWithPayment): VoucherData => ({
     name: r.name,
@@ -121,7 +124,27 @@ function ChallansView() {
                 <span className="label">Class</span>
                 <Segmented size="sm" value={cls} onChange={setCls} options={CLASSES.map((c) => ({ value: c, label: c === "other" ? "Other" : c }))} />
                 <p className="mt-1.5 text-xs text-emerald-900/55">
-                  {classStudents.length} student{classStudents.length === 1 ? "" : "s"} in {classLabel(cls)} · one page each
+                  {classStudents.length} student{classStudents.length === 1 ? "" : "s"} in {classLabel(cls)}
+                </p>
+              </div>
+            )}
+
+            {mode === "class" && (
+              <div>
+                <span className="label">Challans per page</span>
+                <Segmented
+                  size="sm"
+                  value={String(perPage)}
+                  onChange={(v) => setPerPage(Number(v))}
+                  options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
+                />
+                <p className="mt-1.5 text-xs text-emerald-900/55">
+                  {perPage === 1 ? "One full-size challan per page" : perPage === 2 ? "Two side by side, full size" : `${perPage} per page in two rows, slightly smaller`}
+                  {classStudents.length > 0 && (
+                    <>
+                      {" "}· <b className="text-emerald-950">{Math.ceil(classStudents.length / perPage)} page{Math.ceil(classStudents.length / perPage) === 1 ? "" : "s"}</b>
+                    </>
+                  )}
                 </p>
               </div>
             )}
@@ -180,7 +203,9 @@ function ChallansView() {
               )}
             </div>
             <p className="-mt-2 text-xs text-emerald-900/50">
-              Print gives two copies on one A4 page (student and academy). Image downloads one copy, handy for WhatsApp.
+              {mode === "student"
+                ? "Print gives one challan on an A4 page. Image downloads the challan, handy for WhatsApp."
+                : "One challan per student, laid out to save paper. Cut along the dashed lines."}
             </p>
           </div>
         </aside>
@@ -195,19 +220,29 @@ function ChallansView() {
               </EmptyState>
             </div>
           ) : (
-            <div className="space-y-6 print:space-y-0">
-              {targets.map((t, i) => (
-                <div key={t.id} className="card overflow-hidden bg-slate-100 p-3 sm:p-5 print:rounded-none print:border-0 print:bg-white print:p-0">
+            <div className="challan-print space-y-6 print:space-y-0">
+              {pages.map((page, i) => (
+                <div key={i} className="card overflow-hidden bg-slate-100 p-3 sm:p-5 print:rounded-none print:border-0 print:bg-white print:p-0">
                   {mode === "class" && (
-                    <div className="no-print mb-2 flex items-center justify-between text-xs font-semibold text-emerald-900/60">
+                    <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-x-3 text-xs font-semibold text-emerald-900/60">
                       <span>
-                        {i + 1}. {t.name}
+                        Page {i + 1} of {pages.length}
                       </span>
-                      {t.payment && <span className="text-emerald-700">Paid ✓</span>}
+                      <span className="font-normal">
+                        {page.map((t, j) => (
+                          <span key={t.id}>
+                            {j > 0 && " · "}
+                            {i * pageSize + j + 1}. {t.name}
+                            {t.payment && <span className="font-semibold text-emerald-700"> (paid)</span>}
+                          </span>
+                        ))}
+                      </span>
                     </div>
                   )}
-                  <FitToWidth width={SHEET_WIDTH}>
-                    <VoucherSheet ref={i === 0 ? copyRef : undefined} data={toVoucher(t)} settings={settings} />
+                  <FitToWidth width={PAGE_WIDTH}>
+                    <div className="bg-white shadow-sm print:!min-h-0 print:shadow-none" style={mode === "class" ? { minHeight: PAGE_HEIGHT } : undefined}>
+                      <ChallanPage items={page.map(toVoucher)} perPage={pageSize} settings={settings} firstRef={i === 0 ? copyRef : undefined} />
+                    </div>
                   </FitToWidth>
                 </div>
               ))}

@@ -16,10 +16,14 @@ export type VoucherData = {
   dueDate: string;
 };
 
-/** Natural size of one copy and of the sheet with two copies (CSS px; fits A4 with 10 mm margins). */
+/** Natural size of one copy (CSS px). */
 export const COPY_WIDTH = 340;
-const GAP = 28;
-export const SHEET_WIDTH = COPY_WIDTH * 2 + GAP;
+export const COPY_HEIGHT = 730;
+/** Printable area of an A4 page inside the 10 mm margins: 190 × 277 mm. */
+export const PAGE_WIDTH = 718;
+export const PAGE_HEIGHT = 1047;
+const COL_GAP = 28;
+const ROW_GAP = 24;
 
 const classText = (c: string) => (c === "other" ? "Other" : ordinal(Number(c)));
 
@@ -116,18 +120,41 @@ export const VoucherCopy = forwardRef<HTMLDivElement, { data: VoucherData; setti
   );
 });
 
-/** Two identical copies side by side (one for the student, one for the academy). */
-export const VoucherSheet = forwardRef<HTMLDivElement, { data: VoucherData; settings: Settings }>(function VoucherSheet({ data, settings }, ref) {
+/**
+ * One A4 page of challans, one copy per student: 1 = a single full-size challan; 2 = two side by side;
+ * 3–4 = two rows of two, slightly smaller so they fit. Dashed lines show where to cut.
+ */
+export function ChallanPage({ items, perPage, settings, firstRef }: { items: VoucherData[]; perPage: number; settings: Settings; firstRef?: React.Ref<HTMLDivElement> }) {
+  const cols = perPage === 1 ? 1 : 2;
+  const rows = perPage > 2 ? 2 : 1;
+  // Two rows: scale the challans so both rows fit the page, with a little room to spare.
+  const scale = rows === 2 ? Math.min(1, (PAGE_HEIGHT - ROW_GAP - 24) / 2 / COPY_HEIGHT) : 1;
   return (
-    <div className="voucher-sheet flex bg-white" style={{ width: SHEET_WIDTH, gap: 0 }}>
-      <VoucherCopy ref={ref} data={data} settings={settings} />
-      <div className="flex justify-center" style={{ width: GAP }}>
-        <div className="h-full border-l border-dashed border-black/40" />
+    <div className="challan-page relative mx-auto bg-white" style={{ width: PAGE_WIDTH }}>
+      <div
+        className="grid justify-center"
+        style={{ gridTemplateColumns: `repeat(${cols}, ${COPY_WIDTH * scale}px)`, columnGap: COL_GAP, rowGap: ROW_GAP }}
+      >
+        {items.map((d, i) => (
+          <div key={i} style={{ zoom: scale }}>
+            <VoucherCopy ref={i === 0 ? firstRef : undefined} data={d} settings={settings} />
+          </div>
+        ))}
       </div>
-      <VoucherCopy data={data} settings={settings} />
+      {cols === 2 && items.length > 1 && <div className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-black/30" />}
+      {rows === 2 && items.length > 2 && (
+        <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-black/30" style={{ top: COPY_HEIGHT * scale + ROW_GAP / 2 }} />
+      )}
     </div>
   );
-});
+}
+
+/** Splits a list into pages of `size`. */
+export function toPages<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
 
 /** Shrinks its child to fit the available width on screen (printing uses the natural size). */
 export function FitToWidth({ width, children }: { width: number; children: React.ReactNode }) {

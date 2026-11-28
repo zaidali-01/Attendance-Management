@@ -6,7 +6,7 @@ import { FeeMonths } from "@/components/fee-months";
 import { useToast } from "@/components/toast";
 import { Alert, Loading, Modal, PageHeader, Spinner } from "@/components/ui";
 import { useUser } from "@/components/user-context";
-import { FitToWidth, SHEET_WIDTH, VoucherSheet } from "@/components/voucher";
+import { ChallanPage, COPY_WIDTH, FitToWidth, VoucherCopy } from "@/components/voucher";
 import { api, errorMessage } from "@/lib/client";
 import { monthFee } from "@/lib/fees";
 import { currentMonth, dueDate, MONTHS, money, todayYmd } from "@/lib/format";
@@ -85,7 +85,7 @@ export default function MyFeesPage() {
       {/* What gets printed: just the challan (the page and dialog are hidden on paper). */}
       {voucher && (
         <div className="hidden print:block">
-          <VoucherSheet settings={settings} data={voucher} />
+          <ChallanPage items={[voucher]} perPage={1} settings={settings} />
         </div>
       )}
       <div className="no-print">
@@ -121,14 +121,15 @@ export default function MyFeesPage() {
           open={challanMonth !== null}
           title={challanMonth ? `Fee challan — ${MONTHS[challanMonth - 1]} ${year}` : ""}
           onClose={() => setChallanMonth(null)}
-          wide
         >
           {voucher && (
             <div>
               <div className="rounded-xl bg-slate-100 p-3">
-                <FitToWidth width={SHEET_WIDTH}>
-                  <VoucherSheet ref={copyRef} settings={settings} data={voucher} />
-                </FitToWidth>
+                <div className="mx-auto" style={{ maxWidth: COPY_WIDTH }}>
+                  <FitToWidth width={COPY_WIDTH}>
+                    <VoucherCopy ref={copyRef} settings={settings} data={voucher} />
+                  </FitToWidth>
+                </div>
               </div>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button className="btn-secondary" onClick={downloadImage} disabled={exporting}>
