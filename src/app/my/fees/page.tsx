@@ -131,15 +131,16 @@ export default function MyFeesPage() {
                   </FitToWidth>
                 </div>
               </div>
-              <div className="mt-4 flex flex-wrap justify-end gap-2">
-                <button className="btn-secondary" onClick={downloadImage} disabled={exporting}>
+              <p className="mt-3 text-xs text-emerald-900/55">Pay online with the QR code on the challan and share the screenshot on WhatsApp.</p>
+              {/* Kept in view at the bottom of the dialog, however tall the challan is. */}
+              <div className="sticky bottom-0 -mx-5 -mb-5 mt-3 flex justify-end gap-2 border-t border-emerald-900/10 bg-white px-5 py-3">
+                <button className="btn-secondary flex-1 sm:flex-none" onClick={downloadImage} disabled={exporting}>
                   {exporting ? <Spinner className="h-4 w-4" /> : <ImageDown className="h-4 w-4" />} Download image
                 </button>
-                <button className="btn-primary" onClick={() => window.print()}>
+                <button className="btn-primary flex-1 sm:flex-none" onClick={() => window.print()}>
                   <Printer className="h-4 w-4" /> Print
                 </button>
               </div>
-              <p className="mt-2 text-xs text-emerald-900/55">Pay online with the QR code on the challan and share the screenshot on WhatsApp.</p>
             </div>
           )}
         </Modal>

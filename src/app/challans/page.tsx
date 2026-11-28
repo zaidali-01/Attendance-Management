@@ -92,6 +92,35 @@ function ChallansView() {
     }
   }
 
+  const pageCount = pages.length;
+  const summary =
+    mode === "student"
+      ? student
+        ? `${student.name} · ${MONTHS[month - 1]} ${year}`
+        : "Choose a student"
+      : targets.length
+        ? `${targets.length} challan${targets.length === 1 ? "" : "s"} · ${pageCount} page${pageCount === 1 ? "" : "s"} · ${MONTHS[month - 1]} ${year}`
+        : `No students in ${classLabel(cls)}`;
+  const actions = (
+    <div className="flex items-center gap-3 lg:rounded-2xl lg:border lg:border-emerald-900/10 lg:bg-white lg:px-4 lg:py-3 lg:shadow-sm">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold text-emerald-950">{summary}</div>
+        <div className="hidden truncate text-xs text-emerald-900/55 sm:block">
+          {mode === "student" ? "One challan on an A4 page. Image is handy for WhatsApp." : "One challan per student. Cut along the dashed lines."}
+        </div>
+      </div>
+      {mode === "student" && (
+        <button className="btn-secondary shrink-0 px-3" disabled={!student || !settings || exporting} onClick={downloadImage} title="Download image">
+          {exporting ? <Spinner className="h-4 w-4" /> : <ImageDown className="h-4 w-4" />}
+          <span className="hidden sm:inline">Image</span>
+        </button>
+      )}
+      <button className="btn-primary shrink-0" disabled={!targets.length || !settings} onClick={() => window.print()}>
+        <Printer className="h-4 w-4" /> Print{mode === "class" && targets.length > 1 ? ` all ${targets.length}` : ""}
+      </button>
+    </div>
+  );
+
   return (
     <div>
       <PageHeader title="Fee challans" description="Choose a student and a month. Student details are filled in automatically." />
@@ -102,7 +131,7 @@ function ChallansView() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr] print:block">
-        <aside className="no-print space-y-5 self-start lg:sticky lg:top-24">
+        <aside className="no-print space-y-5 self-start">
           {settings && <ChallanRelease settings={settings} onChange={setSettings} />}
           <div className="card space-y-5 p-5">
             <Segmented
@@ -192,25 +221,15 @@ function ChallansView() {
               </Alert>
             )}
 
-            <div className="flex flex-wrap gap-2 border-t border-emerald-900/10 pt-4">
-              <button className="btn-primary flex-1" disabled={!targets.length || !settings} onClick={() => window.print()}>
-                <Printer className="h-4 w-4" /> Print{mode === "class" && targets.length > 1 ? ` all ${targets.length}` : ""}
-              </button>
-              {mode === "student" && (
-                <button className="btn-secondary flex-1" disabled={!student || !settings || exporting} onClick={downloadImage}>
-                  {exporting ? <Spinner className="h-4 w-4" /> : <ImageDown className="h-4 w-4" />} Image
-                </button>
-              )}
-            </div>
-            <p className="-mt-2 text-xs text-emerald-900/50">
-              {mode === "student"
-                ? "Print gives one challan on an A4 page. Image downloads the challan, handy for WhatsApp."
-                : "One challan per student, laid out to save paper. Cut along the dashed lines."}
-            </p>
           </div>
         </aside>
 
-        <section className="min-w-0 print:block">
+        <section className="min-w-0 pb-24 lg:pb-0 print:block print:pb-0">
+          {/* Print controls stay on screen: pinned above the preview on large screens, at the bottom on small ones. */}
+          <div className="no-print sticky top-[76px] z-20 mb-4 hidden lg:block">{actions}</div>
+          <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-emerald-900/10 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(6,78,59,0.08)] backdrop-blur lg:hidden">
+            {actions}
+          </div>
           {!rows || !settings ? (
             !error && <Loading />
           ) : targets.length === 0 ? (
