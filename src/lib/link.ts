@@ -28,16 +28,21 @@ export async function fetchEmployees(): Promise<Employee[]> {
   return (await res.json()) as Employee[];
 }
 
-const cache = new Map<string, { teacherId: number; until: number }>();
+interface PortalUser {
+  role: string;
+  employeeId: number | null;
+}
+
+const cache = new Map<string, { user: PortalUser; until: number }>();
 
 /**
- * Who is this teacher? Checks the session (forwarded by the Employee Attendance Portal) with that portal.
- * Only employee logins count. Results are remembered for a minute to keep things fast.
+ * Who is signed in to the Employee Attendance Portal with this session? The session is forwarded by that
+ * portal and checked with it (/api/auth/me). Results are remembered for a minute to keep things fast.
  */
-export async function teacherFromSession(token: string): Promise<number> {
+async function portalUserFromSession(token: string): Promise<PortalUser> {
   if (!token || token.length > 200) throw new HttpError(401, "Please sign in to the Employee Attendance Portal");
   const hit = cache.get(token);
-  if (hit && hit.until > Date.now()) return hit.teacherId;
+  if (hit && hit.until > Date.now()) return hit.user;
   let res: Response;
   try {
     res = await fetch(`${teacherPortalUrl()}/api/auth/me`, {
@@ -49,10 +54,23 @@ export async function teacherFromSession(token: string): Promise<number> {
     throw new HttpError(502, "Could not reach the Employee Attendance Portal");
   }
   const data = (await res.json().catch(() => null)) as { user?: { role?: string; employeeId?: number | null } | null } | null;
-  const user = data?.user;
-  if (!user) throw new HttpError(401, "Please sign in to the Employee Attendance Portal");
-  if (user.role !== "employee" || !user.employeeId) throw new HttpError(403, "Only teacher (employee) logins can manage classes");
+  const u = data?.user;
+  if (!u?.role) throw new HttpError(401, "Please sign in to the Employee Attendance Portal");
+  const user = { role: u.role, employeeId: u.employeeId ?? null };
   if (cache.size > 500) cache.clear();
-  cache.set(token, { teacherId: user.employeeId, until: Date.now() + 60_000 });
+  cache.set(token, { user, until: Date.now() + 60_000 });
+  return user;
+}
+
+/** The teacher (employee) signed in with this session. Only employee logins count. */
+export async function teacherFromSession(token: string): Promise<number> {
+  const user = await portalUserFromSession(token);
+  if (user.role !== "employee" || !user.employeeId) throw new HttpError(403, "Only teacher (employee) logins can manage classes");
   return user.employeeId;
+}
+
+/** Throws unless this session belongs to the admin of the Employee Attendance Portal. */
+export async function assertPortalAdmin(token: string): Promise<void> {
+  const user = await portalUserFromSession(token);
+  if (user.role !== "admin") throw new HttpError(403, "Only the admin of the Employee Attendance Portal can see the accounts");
 }
