@@ -6,11 +6,16 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StudentPicker } from "@/components/student-picker";
 import { useToast } from "@/components/toast";
+import { ReportFooter, ReportHeader } from "@/components/report-sheet";
 import { Alert, EmptyState, Loading, PageHeader, Spinner } from "@/components/ui";
-import { sumRows, weeklyRows } from "@/lib/attendance";
+import { FitToWidth } from "@/components/voucher";
+import { punctualityPct, sumRows, weeklyRows } from "@/lib/attendance";
 import { api, errorMessage } from "@/lib/client";
 import { formatDate, monthEndOf, monthStartOf, todayYmd } from "@/lib/format";
 import { classShort, type DayMark, type Student, type StudentDetail } from "@/lib/types";
+
+/** Width of the report sheet (A4 at 96 dpi). */
+const SHEET = 794;
 
 export default function ReportsPage() {
   return (
@@ -70,7 +75,8 @@ function ReportView() {
     setExporting(true);
     try {
       const { toPng } = await import("html-to-image");
-      const url = await toPng(reportRef.current, { pixelRatio: 2, backgroundColor: "#ffffff" });
+      // The sheet has a fixed A4 width, so the image is the same on a phone and a computer.
+      const url = await toPng(reportRef.current, { pixelRatio: 2, backgroundColor: "#ffffff", width: SHEET, style: { transform: "none", margin: "0" } });
       const a = document.createElement("a");
       a.href = url;
       a.download = `Attendance_${current.name.replace(/[^\w]+/g, "-")}_${range.from}_${range.to}.png`;
@@ -82,8 +88,9 @@ function ReportView() {
     }
   }
 
-  const th = "border border-emerald-900/10 px-3 py-2";
+  const th = "border border-emerald-900/15 px-3 py-2";
   const td = "border border-emerald-900/10 px-3 py-2 text-right tabular-nums";
+  const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
 
   return (
     <div>
@@ -145,90 +152,109 @@ function ReportView() {
       ) : !current || !rows || !total ? (
         !error && <Loading />
       ) : (
-        <div ref={reportRef} className="card mx-auto max-w-3xl bg-white p-6 sm:p-8 print:max-w-none print:border-0 print:p-0">
-          <div className="border-b-4 border-emerald-700 pb-3 text-center">
-            <h2 className="text-2xl font-bold text-emerald-800">AL-ISMAT Academy</h2>
-            <p className="text-sm text-emerald-900/60">Weekly Attendance Report</p>
-          </div>
-          <dl className="mt-5 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
-            {[
-              ["Student", current.name],
-              ["Class", classShort(current.class_name)],
-              ["Roll #", current.roll_no ?? "—"],
-              ["Period", `${formatDate(range.from)} to ${formatDate(range.to)}`],
-            ].map(([k, v]) => (
-              <div key={k} className="flex gap-2">
-                <dt className="w-16 shrink-0 font-semibold text-emerald-800">{k}</dt>
-                <dd className="text-emerald-950">{v}</dd>
-              </div>
-            ))}
-          </dl>
+        <div className="card overflow-hidden bg-slate-100 p-3 sm:p-5 print:border-0 print:bg-white print:p-0">
+          <FitToWidth width={SHEET}>
+            <div ref={reportRef} className="weekly-sheet flex flex-col bg-white text-emerald-950 shadow-sm print:!min-h-[275mm] print:!w-full print:shadow-none" style={{ width: SHEET, minHeight: 1040 }}>
+              <ReportHeader />
+              <div className="flex-1 px-9 pt-6 pb-6">
+                <div className="flex items-end justify-between gap-3 border-b-2 pb-2" style={{ borderColor: "#8DB255" }}>
+                  <h2 className="text-[20px] font-bold">Attendance Report</h2>
+                  <span className="text-[13px] font-semibold text-emerald-900/70">
+                    {formatDate(range.from)} – {formatDate(range.to)}
+                  </span>
+                </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              ["Attendance", total.pct == null ? "—" : `${total.pct}%`, "text-emerald-800"],
-              ["Present", total.present, "text-emerald-700"],
-              ["Late", total.late, "text-amber-700"],
-              ["Absent", total.absent, "text-red-600"],
-            ].map(([label, value, tone]) => (
-              <div key={label as string} className="rounded-xl bg-emerald-50/70 px-3 py-2">
-                <div className="text-[11px] font-semibold tracking-wide text-emerald-900/55 uppercase">{label}</div>
-                <div className={`text-xl font-bold tabular-nums ${tone}`}>{value}</div>
-              </div>
-            ))}
-          </div>
+                <div className="mt-4 grid grid-cols-4 gap-2">
+                  {[
+                    ["Student", current.name],
+                    ["Class", classShort(current.class_name)],
+                    ["Roll #", current.roll_no ?? "—"],
+                    ["Generated", formatDate(today)],
+                  ].map(([k, v]) => (
+                    <div key={k} className="rounded-lg border border-emerald-900/15 px-3 py-1.5">
+                      <div className="text-[10px] font-semibold tracking-wide text-emerald-900/50 uppercase">{k}</div>
+                      <div className="text-[14px] leading-snug font-bold break-words">{v}</div>
+                    </div>
+                  ))}
+                </div>
 
-          <table className="mt-5 w-full border border-emerald-900/15 text-sm">
-            <thead className="bg-emerald-50 text-xs font-semibold tracking-wide text-emerald-900/70 uppercase">
-              <tr>
-                <th className={`${th} text-left`}>Week</th>
-                <th className={`${th} text-right`}>Days</th>
-                <th className={`${th} text-right`}>Present</th>
-                <th className={`${th} text-right`}>Late</th>
-                <th className={`${th} text-right`}>Absent</th>
-                <th className={`${th} text-right`}>Holiday</th>
-                <th className={`${th} text-right`}>%</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-3 py-6 text-center text-emerald-900/50">
-                    No attendance marked in this period.
-                  </td>
-                </tr>
-              )}
-              {rows.map((r) => (
-                <tr key={`${r.start}-${r.legacyId ?? ""}`}>
-                  <td className="border border-emerald-900/10 px-3 py-2 whitespace-nowrap">
-                    {formatDate(r.start).slice(0, 6)} – {formatDate(r.end)}
-                    {r.legacy && <span className="ml-1 text-xs text-emerald-900/45">(weekly total)</span>}
-                  </td>
-                  <td className={td}>{r.tally.working}</td>
-                  <td className={td}>{r.tally.present}</td>
-                  <td className={td}>{r.tally.late}</td>
-                  <td className={td}>{r.tally.absent}</td>
-                  <td className={td}>{r.tally.holiday}</td>
-                  <td className={`${td} font-semibold`}>{r.tally.pct == null ? "—" : `${r.tally.pct}%`}</td>
-                </tr>
-              ))}
-            </tbody>
-            {rows.length > 0 && (
-              <tfoot className="bg-emerald-50/70 font-semibold">
-                <tr>
-                  <td className="border border-emerald-900/10 px-3 py-2">Overall</td>
-                  <td className={td}>{total.working}</td>
-                  <td className={td}>{total.present}</td>
-                  <td className={td}>{total.late}</td>
-                  <td className={td}>{total.absent}</td>
-                  <td className={td}>{total.holiday}</td>
-                  <td className={td}>{total.pct == null ? "—" : `${total.pct}%`}</td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-          <p className="mt-3 text-xs text-emerald-900/50">Days = days classes were held (holidays not counted). % = (present + late) ÷ days.</p>
-          <p className="mt-6 text-center text-xs text-emerald-900/45">Generated on {formatDate(today)} · AL-ISMAT Academy</p>
+                <div className="mt-4 grid grid-cols-5 gap-2 text-center">
+                  {(
+                    [
+                      ["Attendance", pct(total.pct), "text-emerald-800"],
+                      ["Punctuality", pct(punctualityPct(total)), "text-sky-700"],
+                      ["Present", total.present, "text-emerald-700"],
+                      ["Late", total.late, "text-amber-600"],
+                      ["Absent", total.absent, "text-red-600"],
+                    ] as const
+                  ).map(([label, value, tone]) => (
+                    <div key={label} className="rounded-xl bg-emerald-50/80 px-2 py-2.5">
+                      <div className={`text-[22px] leading-tight font-bold tabular-nums ${tone}`}>{value}</div>
+                      <div className="text-[11px] font-semibold tracking-wide text-emerald-900/55 uppercase">{label}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <table className="mt-5 w-full border-collapse text-[13px]">
+                  <thead className="text-[11px] font-semibold tracking-wide text-emerald-900/70 uppercase" style={{ background: "#eef5e4" }}>
+                    <tr>
+                      <th className={`${th} text-left`}>Week</th>
+                      <th className={`${th} text-right`}>Days</th>
+                      <th className={`${th} text-right`}>Present</th>
+                      <th className={`${th} text-right`}>Late</th>
+                      <th className={`${th} text-right`}>Absent</th>
+                      <th className={`${th} text-right`}>Holiday</th>
+                      <th className={`${th} text-right`}>Attendance</th>
+                      <th className={`${th} text-right`}>Punctuality</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="px-3 py-6 text-center text-emerald-900/50">
+                          No attendance marked in this period.
+                        </td>
+                      </tr>
+                    )}
+                    {rows.map((r) => (
+                      <tr key={`${r.start}-${r.legacyId ?? ""}`}>
+                        <td className="border border-emerald-900/10 px-3 py-2 whitespace-nowrap">
+                          {formatDate(r.start).slice(0, 6)} – {formatDate(r.end).slice(0, 6)}
+                          {r.legacy && <span className="ml-1 text-xs text-emerald-900/45">(weekly total)</span>}
+                        </td>
+                        <td className={td}>{r.tally.working}</td>
+                        <td className={td}>{r.tally.present}</td>
+                        <td className={td}>{r.tally.late}</td>
+                        <td className={td}>{r.tally.absent}</td>
+                        <td className={td}>{r.tally.holiday}</td>
+                        <td className={`${td} font-semibold`}>{pct(r.tally.pct)}</td>
+                        <td className={`${td} font-semibold`}>{r.legacy ? "—" : pct(punctualityPct(r.tally))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  {rows.length > 0 && (
+                    <tfoot className="font-semibold" style={{ background: "#eef5e4" }}>
+                      <tr>
+                        <td className="border border-emerald-900/10 px-3 py-2">Overall</td>
+                        <td className={td}>{total.working}</td>
+                        <td className={td}>{total.present}</td>
+                        <td className={td}>{total.late}</td>
+                        <td className={td}>{total.absent}</td>
+                        <td className={td}>{total.holiday}</td>
+                        <td className={td}>{pct(total.pct)}</td>
+                        <td className={td}>{pct(punctualityPct(total))}</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+                <p className="mt-3 text-[11.5px] text-emerald-900/55">
+                  Days = days classes were held (holidays not counted). Attendance = (present + late) ÷ days. Punctuality = present (on time) ÷ (present
+                  + late).
+                </p>
+              </div>
+              <ReportFooter />
+            </div>
+          </FitToWidth>
         </div>
       )}
     </div>

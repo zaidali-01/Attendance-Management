@@ -62,6 +62,11 @@ export function weeklyRows(marks: DayMark[], start: string, end: string, legacy:
   return rows.sort((a, b) => a.start.localeCompare(b.start));
 }
 
+/** Punctuality: the share of attended days the student was on time (present ÷ (present + late)), or null. */
+export function punctualityPct(t: Pick<Tally, "present" | "attended">): number | null {
+  return t.attended ? Math.round((t.present / t.attended) * 1000) / 10 : null;
+}
+
 /** Adds weekly rows together. */
 export function sumRows(rows: WeekRow[]): Tally {
   const t = rows.reduce(
