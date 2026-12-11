@@ -1,16 +1,17 @@
 "use client";
 
-import { CalendarCheck, CheckCheck, ChevronLeft, ChevronRight, Eraser, FileText, Palmtree, Users } from "lucide-react";
+import { CalendarCheck, CheckCheck, ChevronLeft, ChevronRight, Eraser, FileText, ImageDown, Palmtree, Users } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClassDaySummary, MonthCalendar, STATUS_STYLE, StatusButtons, StatusLegend } from "@/components/attendance-ui";
+import { ReportFooter, ReportHeader } from "@/components/report-sheet";
 import { useToast } from "@/components/toast";
 import { Alert, EmptyState, Loading, PageHeader, Segmented, Spinner } from "@/components/ui";
-import { tally } from "@/lib/attendance";
+import { punctualityPct, tally } from "@/lib/attendance";
 import { api, errorMessage } from "@/lib/client";
 import { addDays, eachDay, formatDate, formatDay, monthEndOf, monthStartOf, todayYmd, weekday, weekStart } from "@/lib/format";
-import { CLASSES, classLabel, STATUS_LABEL, type ClassName, type DayMark, type DayStatus, type Student } from "@/lib/types";
+import { CLASSES, classLabel, classShort, STATUS_LABEL, type ClassName, type DayMark, type DayStatus, type Student } from "@/lib/types";
 
 type View = "mark" | "week";
 const keyOf = (studentId: number, day: string) => `${studentId}|${day}`;
@@ -289,6 +290,35 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
   const map = data?.key === start ? data.map : null;
   const days = eachDay(start, end);
 
+  // The class image is drawn from a fixed-width sheet that only exists while the image is being made.
+  const [exporting, setExporting] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!exporting) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const node = sheetRef.current;
+        if (!node) throw new Error("the sheet is not ready");
+        await document.fonts?.ready;
+        const { toPng } = await import("html-to-image");
+        const url = await toPng(node, { pixelRatio: 2, backgroundColor: "#ffffff", width: CLASS_SHEET });
+        if (cancelled) return;
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Attendance_${classLabel(cls).replace(/[^\w]+/g, "-")}_${start}_${end}.png`;
+        a.click();
+      } catch (e) {
+        if (!cancelled) toast("error", `Could not create the image: ${errorMessage(e)}`);
+      } finally {
+        if (!cancelled) setExporting(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [exporting, cls, start, end, toast]);
+
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-900/10 px-4 py-3 sm:px-5">
@@ -303,8 +333,18 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <StatusLegend />
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusLegend />
+          <button className="btn-secondary px-3 py-2 text-xs" disabled={!map || exporting} onClick={() => setExporting(true)} title="Download this week for the whole class as an image">
+            {exporting ? <Spinner className="h-4 w-4" /> : <ImageDown className="h-4 w-4" />} Class image
+          </button>
+        </div>
       </div>
+      {exporting && map && (
+        <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px] print:hidden">
+          <ClassWeekSheet ref={sheetRef} cls={cls} roster={roster} days={days} map={map} start={start} end={end} today={today} />
+        </div>
+      )}
       {!map ? (
         <Loading />
       ) : (
@@ -372,5 +412,145 @@ function WeekView({ cls, roster, today, onPickDay }: { cls: ClassName; roster: S
         <CalendarCheck className="h-3.5 w-3.5" /> % = (present + late) ÷ days marked, holidays not counted. Click a day heading to mark it.
       </p>
     </section>
+  );
+}
+
+/** Width of the class image (A4 at 96 dpi), so it looks the same from a phone or a computer. */
+const CLASS_SHEET = 794;
+
+/** The whole class for one week on the academy letterhead, used for the downloadable image. */
+function ClassWeekSheet({
+  ref,
+  cls,
+  roster,
+  days: allDays,
+  map,
+  start,
+  end,
+  today,
+}: {
+  ref: React.Ref<HTMLDivElement>;
+  cls: ClassName;
+  roster: Student[];
+  days: string[];
+  map: Map<string, DayStatus>;
+  start: string;
+  end: string;
+  today: string;
+}) {
+  // Sunday is left out unless someone was marked on it.
+  const days = allDays.filter((d) => weekday(d) !== 0 || roster.some((s) => map.has(keyOf(s.id, d))));
+  const perStudent = roster.map((s) => tally(days.flatMap((d) => (map.has(keyOf(s.id, d)) ? [map.get(keyOf(s.id, d))!] : []))));
+  const total = tally(roster.flatMap((s) => days.flatMap((d) => (map.has(keyOf(s.id, d)) ? [map.get(keyOf(s.id, d))!] : []))));
+  const held = days.filter((d) => roster.some((s) => { const st = map.get(keyOf(s.id, d)); return st && st !== "holiday"; })).length;
+  const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+  const th = "border border-emerald-900/15 px-2 py-2";
+  const td = "border border-emerald-900/10 px-2 py-1.5";
+
+  return (
+    <div ref={ref} className="flex flex-col bg-white text-emerald-950" style={{ width: CLASS_SHEET, minHeight: 1040 }}>
+      <ReportHeader />
+      <div className="flex-1 px-9 pt-6 pb-6">
+        <div className="flex items-end justify-between gap-3 border-b-2 pb-2" style={{ borderColor: "#8DB255" }}>
+          <h2 className="text-[20px] font-bold">Weekly Attendance · Class {classShort(cls)}</h2>
+          <span className="text-[13px] font-semibold text-emerald-900/70">
+            {formatDate(start)} – {formatDate(end)}
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-6 gap-2 text-center">
+          {(
+            [
+              ["Students", roster.length, "text-emerald-950"],
+              ["Days held", held, "text-emerald-950"],
+              ["Attendance", pct(total.pct), "text-emerald-800"],
+              ["Punctuality", pct(punctualityPct(total)), "text-sky-700"],
+              ["Late", total.late, "text-amber-600"],
+              ["Absent", total.absent, "text-red-600"],
+            ] as const
+          ).map(([label, value, tone]) => (
+            <div key={label} className="rounded-xl bg-emerald-50/80 px-2 py-2.5">
+              <div className={`text-[20px] leading-tight font-bold tabular-nums ${tone}`}>{value}</div>
+              <div className="text-[10.5px] font-semibold tracking-wide text-emerald-900/55 uppercase">{label}</div>
+            </div>
+          ))}
+        </div>
+
+        <table className="mt-5 w-full border-collapse text-[12.5px]">
+          <thead className="text-[10.5px] font-semibold tracking-wide text-emerald-900/70 uppercase" style={{ background: "#eef5e4" }}>
+            <tr>
+              <th className={`${th} w-9 text-center`}>#</th>
+              <th className={`${th} text-left`}>Student</th>
+              <th className={`${th} w-14 text-center`}>Roll</th>
+              {days.map((d) => (
+                <th key={d} className={`${th} w-11 text-center`}>
+                  {formatDay(d).slice(0, 3)}
+                  <span className="block text-[10px] font-medium normal-case">{Number(d.slice(8))}</span>
+                </th>
+              ))}
+              <th className={`${th} w-9 text-center`}>P</th>
+              <th className={`${th} w-9 text-center`}>L</th>
+              <th className={`${th} w-9 text-center`}>A</th>
+              <th className={`${th} w-14 text-right`}>%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roster.map((s, i) => {
+              const t = perStudent[i];
+              return (
+                <tr key={s.id} className={i % 2 ? "bg-emerald-50/30" : ""}>
+                  <td className={`${td} text-center text-emerald-900/55 tabular-nums`}>{i + 1}</td>
+                  <td className={`${td} font-medium`}>{s.name}</td>
+                  <td className={`${td} text-center tabular-nums`}>{s.roll_no ?? "—"}</td>
+                  {days.map((d) => {
+                    const st = map.get(keyOf(s.id, d));
+                    return (
+                      <td key={d} className={`${td} text-center`}>
+                        {st ? (
+                          <span className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold ${STATUS_STYLE[st].solid}`}>
+                            {STATUS_STYLE[st].letter}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-900/25">·</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className={`${td} text-center text-emerald-700 tabular-nums`}>{t.present}</td>
+                  <td className={`${td} text-center text-amber-700 tabular-nums`}>{t.late}</td>
+                  <td className={`${td} text-center text-red-600 tabular-nums`}>{t.absent}</td>
+                  <td className={`${td} text-right font-semibold tabular-nums`}>{pct(t.pct)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="font-semibold" style={{ background: "#eef5e4" }}>
+            <tr>
+              <td className={td} colSpan={3 + days.length}>
+                Class total
+              </td>
+              <td className={`${td} text-center tabular-nums`}>{total.present}</td>
+              <td className={`${td} text-center tabular-nums`}>{total.late}</td>
+              <td className={`${td} text-center tabular-nums`}>{total.absent}</td>
+              <td className={`${td} text-right tabular-nums`}>{pct(total.pct)}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-emerald-900/60">
+          {(["present", "late", "absent", "holiday"] as const).map((st) => (
+            <span key={st} className="inline-flex items-center gap-1.5">
+              <span className={`inline-flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold ${STATUS_STYLE[st].solid}`}>{STATUS_STYLE[st].letter}</span>
+              {STATUS_LABEL[st]}
+            </span>
+          ))}
+          <span>· = not marked</span>
+        </div>
+        <p className="mt-1.5 text-[11.5px] text-emerald-900/55">
+          % = (present + late) ÷ days marked, holidays not counted. Punctuality = present (on time) ÷ (present + late). Generated {formatDate(today)}.
+        </p>
+      </div>
+      <ReportFooter />
+    </div>
   );
 }
