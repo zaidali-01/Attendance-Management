@@ -29,8 +29,17 @@ export const GET = handle(async (req: Request) => {
       and (${before}::bigint is null or id < ${before})
     order by id desc
     limit ${PAGE + 1}`;
+  // Every login of this portal (even before it has done anything), plus anyone else in the log (e.g. teachers from the other portal).
   const users = before
     ? null
-    : await sql`select username, (array_agg(role order by at desc))[1] as role from audit_log group by username order by lower(username)`;
+    : await sql`
+        select username, role from (
+          select username, role from users
+          union
+          select username, (array_agg(role order by at desc))[1] from audit_log
+          where username not in (select username from users)
+          group by username
+        ) u
+        order by lower(username)`;
   return Response.json({ entries: rows.slice(0, PAGE), more: rows.length > PAGE, users });
 });
