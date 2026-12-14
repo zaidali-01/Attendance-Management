@@ -1,4 +1,5 @@
 import "server-only";
+import { auditStore, type AuditContext } from "./audit-context";
 
 export class HttpError extends Error {
   constructor(
@@ -19,26 +20,39 @@ const PG_CLIENT_ERRORS: Record<string, [number, string]> = {
   "22008": [400, "Invalid date"], // datetime field overflow
 };
 
-/** Wraps a route handler so thrown errors become JSON responses. Internal details are never sent to the browser. */
+/** Wraps a route handler so thrown errors become JSON responses (internal details are never sent to the browser), and changes are written to the activity log. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
-    try {
-      return await fn(...args);
-    } catch (err) {
-      if (err instanceof HttpError) {
-        return Response.json({ error: err.message }, { status: err.status });
-      }
-      const code = (err as { code?: unknown })?.code;
-      if (typeof code === "string" && PG_CLIENT_ERRORS[code]) {
-        const [status, message] = PG_CLIENT_ERRORS[code];
-        return Response.json({ error: message }, { status });
-      }
-      console.error(err);
-      const message =
-        process.env.NODE_ENV === "production" ? "Something went wrong on the server. Please try again." : err instanceof Error ? err.message : "Unexpected server error";
-      return Response.json({ error: message }, { status: 500 });
+    const req = args[0] instanceof Request ? args[0] : null;
+    const changing = !!req && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
+    const ctx: AuditContext = {};
+    const audit = changing ? await import("./audit") : null;
+    const before = audit && req ? await audit.beforeChange(req) : null;
+    const res = await auditStore.run(ctx, () => run(fn, args));
+    if (req && (changing || ctx.force) && res.status < 400) {
+      await (audit ?? (await import("./audit"))).recordChange(req, ctx, before, res);
     }
+    return res;
   };
+}
+
+async function run<A extends unknown[]>(fn: (...args: A) => Promise<Response>, args: A): Promise<Response> {
+  try {
+    return await fn(...args);
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return Response.json({ error: err.message }, { status: err.status });
+    }
+    const code = (err as { code?: unknown })?.code;
+    if (typeof code === "string" && PG_CLIENT_ERRORS[code]) {
+      const [status, message] = PG_CLIENT_ERRORS[code];
+      return Response.json({ error: message }, { status });
+    }
+    console.error(err);
+    const message =
+      process.env.NODE_ENV === "production" ? "Something went wrong on the server. Please try again." : err instanceof Error ? err.message : "Unexpected server error";
+    return Response.json({ error: message }, { status: 500 });
+  }
 }
 
 const MAX_INT = 2_147_483_647;

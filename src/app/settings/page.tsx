@@ -3,7 +3,9 @@
 import { Save } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { ActivityLog } from "@/components/activity-log";
 import { useToast } from "@/components/toast";
+import { useUser } from "@/components/user-context";
 import { Alert, Loading, PageHeader, Segmented, Spinner } from "@/components/ui";
 import { UsersCard } from "@/components/users-card";
 import { FitToWidth, COPY_WIDTH, VoucherCopy } from "@/components/voucher";
@@ -27,7 +29,11 @@ function SettingsView() {
   const [{ year, month }] = useState(currentMonth);
   const [today] = useState(todayYmd);
   const params = useSearchParams();
-  const [tab, setTab] = useState<"fees" | "users">(params.get("tab") === "users" ? "users" : "fees");
+  const isAdmin = useUser().user?.role === "admin";
+  const [tab, setTab] = useState<"fees" | "users" | "activity">(() => {
+    const t = params.get("tab");
+    return t === "users" || t === "activity" ? t : "fees";
+  });
 
   useEffect(() => {
     api<Settings>("/api/settings").then(setSettings, (e) => setError(errorMessage(e)));
@@ -53,7 +59,7 @@ function SettingsView() {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Fees and challans, and who can sign in." />
+      <PageHeader title="Settings" description={isAdmin ? "Fees and challans, who can sign in, and the activity log." : "Fees and challans, and who can sign in."} />
       <div className="mb-5">
         <Segmented
           value={tab}
@@ -61,10 +67,13 @@ function SettingsView() {
           options={[
             { value: "fees", label: "Fees & challan" },
             { value: "users", label: "Users" },
+            ...(isAdmin ? [{ value: "activity" as const, label: "Activity log" }] : []),
           ]}
         />
       </div>
-      {tab === "users" ? (
+      {tab === "activity" && isAdmin ? (
+        <ActivityLog />
+      ) : tab === "users" ? (
         <UsersCard />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_auto]">

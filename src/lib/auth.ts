@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { HttpError } from "./api";
+import { setAuditActor } from "./audit-context";
 import { getDb } from "./db";
 import { can, type Permission } from "./permissions";
 import { SESSION_COOKIE, type SessionUser } from "./types";
@@ -55,6 +56,7 @@ export async function currentUser(): Promise<(SessionUser & { tokenHash: string 
 export async function requireUser(permission?: Permission) {
   const user = await currentUser();
   if (!user) throw new HttpError(401, "Please sign in");
+  setAuditActor({ id: user.id, username: user.username, role: user.role });
   if (permission && !can(user.role, permission)) throw new HttpError(403, "Your account does not have access to this");
   return user;
 }

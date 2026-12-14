@@ -2,11 +2,16 @@ import "server-only";
 import { HttpError } from "./api";
 import { getDb, type Sql } from "./db";
 import { teacherFromSession } from "./link";
+import { setAuditActor } from "./audit-context";
 
 /** For requests from the Employee Attendance Portal: works out the teacher from their own session there. */
 export async function teacherRequest(req: Request): Promise<{ sql: Sql; teacherId: number }> {
   const teacherId = await teacherFromSession(req.headers.get("x-teacher-session") ?? "");
-  return { sql: await getDb(), teacherId };
+  const sql = await getDb();
+  // For the activity log: the teacher, by the name they have here.
+  const [t] = await sql<{ name: string }[]>`select teacher_name as name from subject_teachers where teacher_id = ${teacherId} limit 1`;
+  setAuditActor({ id: null, username: t?.name ?? `Employee #${teacherId}`, role: "teacher" });
+  return { sql, teacherId };
 }
 
 /** Throws 403 unless the teacher teaches this subject in this class. */

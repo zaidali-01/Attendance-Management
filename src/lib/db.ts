@@ -100,6 +100,24 @@ CREATE TABLE IF NOT EXISTS login_failures (
 );
 CREATE INDEX IF NOT EXISTS login_failures_key_at ON login_failures (key, at);
 
+-- Activity log: every change, who made it and when (lib/audit.ts). Kept for two years.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id       BIGSERIAL PRIMARY KEY,
+  at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_id  INT,
+  username TEXT NOT NULL,
+  role     TEXT NOT NULL,
+  method   TEXT NOT NULL,
+  path     TEXT NOT NULL,
+  action   TEXT NOT NULL,
+  target   TEXT,
+  changes  JSONB NOT NULL DEFAULT '[]',
+  details  JSONB NOT NULL DEFAULT '{}',
+  ip       TEXT
+);
+CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at DESC);
+CREATE INDEX IF NOT EXISTS audit_log_user ON audit_log (username, at DESC);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
